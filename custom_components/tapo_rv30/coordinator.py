@@ -421,6 +421,18 @@ class TapoCoordinator(DataUpdateCoordinator):
             updates[key] = {"last_cleaned": ts, "coverage": pct, "name": names.get(rid, f"Room {rid}")}
         return updates
 
+    def rooms_for_clean(self, started: int | None) -> list[str]:
+        """Which rooms a clean record actually covered, from the same per-room coverage
+        folded into rooms_clean_log/rooms_last_cleaned for the Rooms freshness graph - not
+        the room_list a room clean was asked to cover, which the robot doesn't hand back.
+        Empty when the record predates that log (CLEAN_LOG_DAYS) or covered no single room
+        well enough (e.g. a whole-house clean, or one the robot only crossed)."""
+        if started is None:
+            return []
+        names = {info["name"] for key, times in self.rooms_clean_log.items()
+                 if started in times and (info := self.rooms_last_cleaned.get(key))}
+        return sorted(names)
+
     async def _maybe_render_last_clean(self, status_code) -> None:
         """Render the newest clean record's map once it exists and the robot is not
         working, and fold every unseen record into the per-room freshness table

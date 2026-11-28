@@ -183,6 +183,11 @@ proper `%` sensor rather than an attribute only.
   page's layout no longer overflows horizontally on a phone-width screen -
   several grids and rows that couldn't actually shrink below their
   content's natural width now can, and wrap or stack instead.
+- **v7.12.2:** The Home tab's **Catch-up** card shows the last 5 cleans
+  instead of a fixed 2-day window, and each one names the room(s) it
+  covered when that's clear from the robot's own measured coverage per
+  room (the same data behind the Rooms freshness graph) - not shown for a
+  whole-house clean or one where no single room was covered well enough.
 - **v7.7.1:** Fixed (#137): a clean record whose timestamp is out of range made
   the **Last Clean** sensor raise `OSError` on every refresh and kept the entity
   from updating. It now reads unknown and logs one warning with the raw value.

@@ -221,7 +221,7 @@ ha-entity-picker { max-width: 300px; --ha-switch-checked-color: var(--vc-accent)
 
 .log .e { display: flex; gap: 10px; padding: 6px 0; border-top: 1px solid var(--divider-color); font-size: .88em; }
 .log .e:first-of-type { border-top: 0; }
-.log .e b { font-weight: 400; color: var(--secondary-text-color); width: 100px; flex: none; }
+.log .e b { font-weight: 400; color: var(--secondary-text-color); width: 128px; flex: none; }
 .empty { padding: 20px; text-align: center; color: var(--secondary-text-color); font-size: .9em; }
 .err { color: var(--error-color, #db4437); font-size: .88em; }
 
@@ -729,30 +729,33 @@ class TapoPlannerPanel extends HTMLElement {
     }
   }
 
-  // Simple from-to ranges of actual cleaning runs in the last 2 days - not the planner's
-  // own (more verbose) decision log, which stays on the Planner tab.
+  // Simple from-to ranges of the last few actual cleaning runs - not the planner's own
+  // (more verbose) decision log, which stays on the Planner tab. The room name is the
+  // robot's own measured coverage for that run (coord.rooms_for_clean), not a guess from
+  // which service started it, so it's there only where that coverage was clear enough.
   _catchupCard(records) {
-    if (!records) return `<ha-card><div class="card log"><h3><span>Catch-up</span><span class="note">last 2 days</span></h3>
+    if (!records) return `<ha-card><div class="card log"><h3><span>Catch-up</span><span class="note">last 5 cleans</span></h3>
       <div class="empty">Loading…</div></div></ha-card>`;
-    const since = Date.now() / 1000 - 2 * 86400;
     const fmt = (d) => d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
     const rows = (records.recs || [])
-      .filter((x) => x.started != null && x.started >= since)
+      .filter((x) => x.started != null)
       .sort((a, b) => b.started - a.started)
+      .slice(0, 5)
       .map((x) => {
         const start = new Date(x.started * 1000);
         const today = start.getDate() === new Date().getDate() && (Date.now() - start) / 864e5 < 1;
         const day = today ? "Today" : start.toLocaleDateString([], { weekday: "short" });
         const end = x.minutes != null ? new Date(x.started * 1000 + x.minutes * 60000) : null;
         const when = `${day} ${fmt(start)}${end ? `–${fmt(end)}` : ""}`;
-        const meta = [x.area != null ? `${x.area} m²` : null, x.error ? `error ${x.error}` : null]
+        const meta = [(x.rooms && x.rooms.length) ? x.rooms.join(", ") : null,
+          x.area != null ? `${x.area} m²` : null, x.error ? `error ${x.error}` : null]
           .filter(Boolean).join(" · ") || "Cleaning run";
         return `<div class="e"><b>${esc(when)}</b><span>${esc(meta)}</span></div>`;
       }).join("");
     return `<ha-card><div class="card log">
-        <h3><span>Catch-up</span><span class="note">last 2 days</span>
+        <h3><span>Catch-up</span><span class="note">last 5 cleans</span>
           <button class="minibtn" data-goto="history">Full history</button></h3>
-        ${rows || `<div class="empty">No cleaning in the last 2 days.</div>`}
+        ${rows || `<div class="empty">No cleaning recorded yet.</div>`}
       </div></ha-card>`;
   }
 

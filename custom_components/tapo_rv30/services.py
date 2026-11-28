@@ -795,6 +795,10 @@ def async_setup_services(hass: HomeAssistant) -> None:
         limit = call.data.get("limit")
         if limit:
             records = records[:int(limit)]
+        for rec in records:
+            rooms = coord.rooms_for_clean(rec.get("started"))
+            if rooms:
+                rec["rooms"] = rooms
         return {
             "total_runs": raw.get("total_number"),
             "total_area": raw.get("total_area"),
