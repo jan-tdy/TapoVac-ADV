@@ -10,8 +10,10 @@ is a full control surface for the robot, organized as tabs:
   consumables, overdue rooms, rooms not linked to a Home Assistant area, a
   schedule that falls inside Do Not Disturb, or a reported robot problem),
   each entry tapping straight to the tab that explains it, and a
-  **Catch-up** card - a plain from-to log of actual cleaning runs over the
-  last 2 days, with a shortcut to the full History tab.
+  **Catch-up** card - a plain from-to log of the last 5 actual cleaning
+  runs, each with the room(s) it covered when that was clear from the
+  robot's own measured coverage (not shown otherwise, e.g. a whole-house
+  clean), and a shortcut to the full History tab.
 - **Vacuum** - the live map with tappable rooms, quick cleaning controls and
   saved presets. While no map image is available yet (e.g. just off the
   dock, not yet localised), a hand-drawn "locating" animation stands in
