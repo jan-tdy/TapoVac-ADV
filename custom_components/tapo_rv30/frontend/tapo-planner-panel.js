@@ -1308,13 +1308,14 @@ class TapoPlannerPanel extends HTMLElement {
   // card so neither re-fetches what the other already loaded for the current robot.
   async _ensureRecords() {
     if (this._records && this._recordsFor === this._robot) return this._records;
+    const robot = this._robot;   // not this._robot again below: it may switch while this awaits
     try {
       const resp = await this._hass.connection.sendMessagePromise({ type: "call_service", domain: DOMAIN, service: "get_clean_records",
-        service_data: { entity_id: this._robot, limit: 100 }, return_response: true });
+        service_data: { entity_id: robot, limit: 100 }, return_response: true });
       const body = (resp && resp.response) || {};
       this._records = { recs: body.records || [], runs: body.total_runs, area: body.total_area, minutes: body.total_minutes };
     } catch (e) { this._records = { recs: [], runs: null, area: null, minutes: null }; }
-    this._recordsFor = this._robot;
+    this._recordsFor = robot;
     return this._records;
   }
 
