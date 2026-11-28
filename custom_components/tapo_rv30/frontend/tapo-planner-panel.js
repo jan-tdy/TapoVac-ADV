@@ -569,8 +569,8 @@ class TapoPlannerPanel extends HTMLElement {
     if (this._tab === "autoempty") this._ensureAutoEmptySub(); else this._dropAutoEmptySub();
     const sig = JSON.stringify([this._tab, this._robot,
       this._editing ? String(this._editing.id != null ? this._editing.id : "new") : "",
-      this._tab === "planner" ? [this._planRev, this._open]
-        : this._tab === "home" ? [this._planRev, this._relatedSig()] : this._relatedSig()]);
+      this._tab === "planner" ? [this._planRev, this._planErr, this._open]
+        : this._tab === "home" ? [this._planRev, this._planErr, this._relatedSig()] : this._relatedSig()]);
     if (!first && sig === this._paneSig) return;
     this._paneSig = sig;
     ({ home: this._paneHome, vacuum: this._paneVacuum, zones: this._paneZones, schedules: this._paneSchedules, planner: this._panePlanner, autoempty: this._paneAutoEmpty, history: this._paneHistory,
@@ -699,12 +699,12 @@ class TapoPlannerPanel extends HTMLElement {
       (v.unmapped || []).forEach((name) =>
         items.push({ icon: "mdi:link-variant", cls: "warn",
           text: `${esc(name)} isn't linked to a Home Assistant area`, tab: "planner" }));
-      this._schedules(r).forEach((s) => {
-        const blocked = s.blocked_by_dnd != null ? s.blocked_by_dnd : inDnd(dnd, s.time);
-        if (s.enabled && dnd && dnd.enabled && blocked) items.push({ icon: "mdi:bell-sleep", cls: "warn",
-          text: `The ${esc(s.time)} schedule falls inside ${esc(dndText(dnd))}`, tab: "schedules" });
-      });
     }
+    this._schedules(r).forEach((s) => {
+      const blocked = s.blocked_by_dnd != null ? s.blocked_by_dnd : inDnd(dnd, s.time);
+      if (s.enabled && dnd && dnd.enabled && blocked) items.push({ icon: "mdi:bell-sleep", cls: "warn",
+        text: `The ${esc(s.time)} schedule falls inside ${esc(dndText(dnd))}`, tab: "schedules" });
+    });
 
     const attn = items.length ? items.map((it) => `<div class="row click" tabindex="0" role="button"
         ${it.tab ? `data-goto="${esc(it.tab)}"` : ""}${it.moreInfo ? ` data-more-info="${esc(it.moreInfo)}"` : ""}>
