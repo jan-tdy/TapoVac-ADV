@@ -171,18 +171,18 @@ proper `%` sensor rather than an attribute only.
   that reports only `real_vac_coor` (seen on the RV50 Pro Omni). The room is now
   resolved from the real-world coordinate through the map origin, the same way
   the map marker already was.
-- **v7.12.0b0:** The sidebar page has a new **Home** tab, and it's now the
-  default one. A **Needs attention** card collects anything that wants a
+- **v7.12.0 (stable):** The sidebar page has a new **Home** tab, and it's now
+  the default one. A **Needs attention** card collects anything that wants a
   look - a low consumable, an overdue room, a room not linked to a Home
   Assistant area, a schedule falling inside Do Not Disturb, or a reported
   robot problem - each entry tapping straight to the tab that explains it.
-  A **Planner catch-up** card below it shows the smart cleaning planner's
-  most recent decisions with a shortcut to its full log. The **Vacuum** tab
-  (the live map and quick controls) is unchanged, just no longer first.
-  Also: the sidebar page's layout no longer overflows horizontally on a
-  phone-width screen - several grids and rows that couldn't actually
-  shrink below their content's natural width now can, and wrap or stack
-  instead.
+  A **Catch-up** card below it is a plain from-to log of actual cleaning
+  runs over the last 2 days (e.g. "Today 12:03–12:35 PM · 24.5 m²"), with
+  a shortcut to the full History tab. The **Vacuum** tab (the live map and
+  quick controls) is unchanged, just no longer first. Also: the sidebar
+  page's layout no longer overflows horizontally on a phone-width screen -
+  several grids and rows that couldn't actually shrink below their
+  content's natural width now can, and wrap or stack instead.
 - **v7.7.1:** Fixed (#137): a clean record whose timestamp is out of range made
   the **Last Clean** sensor raise `OSError` on every refresh and kept the entity
   from updating. It now reads unknown and logs one warning with the raw value.
