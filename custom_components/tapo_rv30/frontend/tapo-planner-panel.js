@@ -29,7 +29,8 @@ const FURN_MIN = 200;
 const FURN_ROTATE_OFFSET = 220;   // mm beyond the top edge's midpoint where the rotate handle sits
 const mmBox = (x0, y0, x1, y1) => { const l = Math.min(x0, x1), r = Math.max(x0, x1), b = Math.min(y0, y1), t = Math.max(y0, y1); return [[l, t], [r, t], [r, b], [l, b]]; };
 const VOLATILE = new Set(["position_mm", "path_points", "battery_level", "battery_icon", "clean_area", "clean_time_min", "clean_percent", "entity_picture", "access_token"]);
-const TABS = [["vacuum", "mdi:robot-vacuum", "Vacuum"], ["zones", "mdi:vector-square", "Zones"],
+const TABS = [["home", "mdi:view-dashboard-outline", "Home"],
+              ["vacuum", "mdi:robot-vacuum", "Vacuum"], ["zones", "mdi:vector-square", "Zones"],
               ["schedules", "mdi:calendar-clock", "Schedules"],
               ["planner", "mdi:calendar-check", "Planner"],
               ["autoempty", "mdi:delete-sweep", "Auto-empty"],
@@ -73,11 +74,12 @@ const STYLE = `
   --vc-accent: var(--primary-color, #34e0d6);
   --vc-dark: #0b0f14; }
 [hidden] { display: none !important; }
-.wrap { max-width: 1400px; margin: 0 auto; padding: 16px 16px 48px; display: grid; gap: 14px; }
+.wrap { max-width: 1400px; margin: 0 auto; padding: 16px 16px 48px; display: grid;
+        grid-template-columns: minmax(0, 1fr); gap: 14px; }
 .wrap.narrow { padding: 10px 10px 40px; }
 .main { display: grid; grid-template-columns: 340px minmax(0, 1fr); gap: 14px; align-items: start; }
-.wrap.narrow .main { grid-template-columns: 1fr; }
-@media (max-width: 900px) { .main { grid-template-columns: 1fr; } }
+.wrap.narrow .main { grid-template-columns: minmax(0, 1fr); }
+@media (max-width: 900px) { .main { grid-template-columns: minmax(0, 1fr); } }
 .left, .right { min-width: 0; }
 
 /* header, like the card's */
@@ -101,7 +103,7 @@ const STYLE = `
 ha-card, .card { background: var(--card-background-color); border: 1px solid var(--divider-color);
                  border-radius: 14px; padding: 14px 16px; display: block; margin-bottom: 12px; }
 .card:last-child { margin-bottom: 0; }
-h3 { margin: 0 0 10px; font-size: .95em; font-weight: 700; display: flex; align-items: center; gap: 8px; }
+h3 { margin: 0 0 10px; font-size: .95em; font-weight: 700; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 h3 .note { font-weight: 400; color: var(--secondary-text-color); font-size: .92em; margin-left: auto; }
 h5 { margin: 12px 0 6px; font-size: .76em; font-weight: 500; letter-spacing: .04em; text-transform: uppercase;
      color: var(--secondary-text-color); }
@@ -148,7 +150,13 @@ h5 { margin: 12px 0 6px; font-size: .76em; font-weight: 500; letter-spacing: .04
 .row .t { font-size: .93em; }
 .row .s { color: var(--secondary-text-color); font-size: .82em; }
 .row.off .grow { opacity: .5; }
-.ctl { display: flex; align-items: center; gap: 8px; flex: none; }
+.row.click { cursor: pointer; margin: 0 -8px; padding: 9px 8px; border-radius: 8px; }
+.row.click:hover, .row.click:focus-visible { background: var(--secondary-background-color, rgba(127,127,127,.1)); outline: none; }
+.row .attn-icon { --mdc-icon-size: 20px; flex: none; }
+.row .attn-icon.bad { color: var(--error-color, #db4437); }
+.row .attn-icon.warn { color: var(--warning-color, #ff9800); }
+.row .goto-chev { --mdc-icon-size: 18px; flex: none; color: var(--secondary-text-color); }
+.ctl { display: flex; align-items: center; gap: 8px; flex: 0 1 auto; min-width: 0; flex-wrap: wrap; justify-content: flex-end; }
 .seg { display: flex; border: 1px solid var(--divider-color); border-radius: 999px; overflow: hidden; }
 .seg button { border: 0; background: transparent; color: var(--secondary-text-color); padding: 6px 12px;
               font: inherit; font-size: .84em; cursor: pointer; }
@@ -164,11 +172,12 @@ input[type=range] { accent-color: var(--vc-accent); width: 140px; }
 ha-entity-picker { max-width: 300px; --ha-switch-checked-color: var(--vc-accent); }
 .form { display: grid; gap: 12px; }
 .form label { display: block; font-size: .8em; color: var(--secondary-text-color); margin-bottom: 4px; }
-.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.grid2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+@media (max-width: 480px) { .grid2 { grid-template-columns: minmax(0, 1fr); } }
 
 /* quick status card (when the Lovelace card is not loaded) */
 .quick-batt { display: flex; align-items: center; gap: 10px; }
-.vac-live { display: grid; grid-template-columns: 1fr; gap: 8px; margin-top: 10px; }
+.vac-live { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin-top: 10px; }
 .vac-live .stat { padding: 9px 11px; }
 .vac-live .stat .v { font-size: 1em; overflow-wrap: anywhere; }
 .vac-live-progress .bar { margin-top: 6px; }
@@ -176,7 +185,7 @@ ha-entity-picker { max-width: 300px; --ha-switch-checked-color: var(--vc-accent)
 /* rooms (planner) */
 .room { border-top: 1px solid var(--divider-color); padding: 11px 0; }
 .room:first-of-type { border-top: 0; }
-.room .top { display: flex; align-items: center; gap: 10px; }
+.room .top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .room .nm { font-weight: 600; font-size: .96em; }
 .bar { flex: 1; height: 6px; border-radius: 3px; background: var(--secondary-background-color, rgba(127,127,127,.18)); overflow: hidden; min-width: 60px; }
 .bar > div { height: 100%; background: var(--vc-accent); }
@@ -217,7 +226,7 @@ ha-entity-picker { max-width: 300px; --ha-switch-checked-color: var(--vc-accent)
 .err { color: var(--error-color, #db4437); font-size: .88em; }
 
 /* history */
-.stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .stat { padding: 12px; border-radius: 12px; background: var(--secondary-background-color, rgba(127,127,127,.08)); }
 .stat .v { font-size: 1.4em; font-weight: 600; }
 .stat .l { font-size: .78em; color: var(--secondary-text-color); }
@@ -252,7 +261,7 @@ canvas.chart { width: 100%; height: 140px; display: block; }
 .lightbox .lb-stage { position: absolute; top: 50%; left: 50%; display: flex; }
 .lightbox .lb-stage img { width: 100%; height: 100%; max-width: none; max-height: none; }
 /* rooms and freshness, drive, maintenance */
-.bar-row { display: grid; grid-template-columns: 110px 1fr 70px; gap: 10px; align-items: center; font-size: .86em; padding: 5px 0; }
+.bar-row { display: grid; grid-template-columns: minmax(70px, 110px) minmax(0, 1fr) 70px; gap: 10px; align-items: center; font-size: .86em; padding: 5px 0; }
 .bar-row .track { height: 8px; border-radius: 4px; background: var(--secondary-background-color, rgba(127,127,127,.18)); overflow: hidden; }
 .bar-row .track > div { height: 100%; border-radius: 4px; background: var(--vc-accent); }
 .bar-row.warn .track > div { background: var(--warning-color, #ffa600); }
@@ -318,7 +327,7 @@ class TapoPlannerPanel extends HTMLElement {
   constructor() {
     super();
     this.attachShadow({ mode: "open" });
-    this._tab = "vacuum";
+    this._tab = "home";
     this._cleanSel = new Set();
     this._activeCleanRooms = null;   // rooms sent to clean_rooms, kept lit up on the map until the run ends
     this._selMapId = null;
@@ -556,14 +565,15 @@ class TapoPlannerPanel extends HTMLElement {
       if (this._mapRotation !== prevRot) this._editApplyRotation();
     }
     this.shadowRoot.querySelectorAll(".tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === this._tab));
-    if (this._tab === "planner") this._ensurePlanSub(); else this._dropSub();
+    if (this._tab === "planner" || this._tab === "home") this._ensurePlanSub(); else this._dropSub();
     if (this._tab === "autoempty") this._ensureAutoEmptySub(); else this._dropAutoEmptySub();
     const sig = JSON.stringify([this._tab, this._robot,
       this._editing ? String(this._editing.id != null ? this._editing.id : "new") : "",
-      this._tab === "planner" ? [this._planRev, this._open] : this._relatedSig()]);
+      this._tab === "planner" ? [this._planRev, this._open]
+        : this._tab === "home" ? [this._planRev, this._relatedSig()] : this._relatedSig()]);
     if (!first && sig === this._paneSig) return;
     this._paneSig = sig;
-    ({ vacuum: this._paneVacuum, zones: this._paneZones, schedules: this._paneSchedules, planner: this._panePlanner, autoempty: this._paneAutoEmpty, history: this._paneHistory,
+    ({ home: this._paneHome, vacuum: this._paneVacuum, zones: this._paneZones, schedules: this._paneSchedules, planner: this._panePlanner, autoempty: this._paneAutoEmpty, history: this._paneHistory,
        rooms: this._paneRooms, drive: this._paneDrive, edit: this._paneEdit, backups: this._paneBackups,
        maintenance: this._paneMaintenance, settings: this._paneSettings, log: this._paneLog }[this._tab]).call(this, pane);
   }
@@ -592,7 +602,7 @@ class TapoPlannerPanel extends HTMLElement {
       }
       return s.state + JSON.stringify(attrs);
     }).join("|");
-    return pick([this._robot, r.camera, r.schedules, r.status, r.mapImage, ...r.switches, ...r.selects, ...r.numbers, ...r.times, ...r.presets]);
+    return pick([this._robot, r.camera, r.schedules, r.status, r.mapImage, r.problem, ...r.switches, ...r.selects, ...r.numbers, ...r.times, ...r.presets]);
   }
 
   _renderLeft() {
@@ -665,7 +675,79 @@ class TapoPlannerPanel extends HTMLElement {
     });
   }
 
-  // ---- vacuum home tab ----------------------------------------------------------------
+  // ---- home (overview) tab -------------------------------------------------------------
+  _paneHome(pane) {
+    const r = this._related(this._robot), vac = this._st(this._robot);
+    if (!vac) { pane.innerHTML = `<ha-card><div class="card"><div class="empty">No data yet.</div></div></ha-card>`; return; }
+    const cons = vac.attributes.consumables || {};
+    const problem = r.problem ? this._st(r.problem) : null;
+    const dnd = this._dnd(r);
+    const v = this._plan;
+
+    const items = [];
+    if (problem && problem.state === "on") {
+      items.push({ icon: "mdi:alert-circle", cls: "bad",
+        text: esc(problem.attributes.error || "The robot reports a problem"), moreInfo: r.problem });
+    }
+    Object.entries(cons).forEach(([k, pct]) => {
+      if (pct <= 30) items.push({ icon: "mdi:spray-bottle", cls: pct <= 10 ? "bad" : "warn",
+        text: `${esc(k)} is at ${esc(pct)}% — clean or replace it`, tab: "maintenance" });
+    });
+    if (v) {
+      (v.rooms || []).filter((rm) => rm.status === "Overdue" && !rm.skipped_today).forEach((rm) =>
+        items.push({ icon: "mdi:broom", cls: "warn", text: `${esc(rm.name)} is overdue for a clean`, tab: "planner" }));
+      (v.unmapped || []).forEach((name) =>
+        items.push({ icon: "mdi:link-variant", cls: "warn",
+          text: `${esc(name)} isn't linked to a Home Assistant area`, tab: "planner" }));
+      this._schedules(r).forEach((s) => {
+        const blocked = s.blocked_by_dnd != null ? s.blocked_by_dnd : inDnd(dnd, s.time);
+        if (s.enabled && dnd && dnd.enabled && blocked) items.push({ icon: "mdi:bell-sleep", cls: "warn",
+          text: `The ${esc(s.time)} schedule falls inside ${esc(dndText(dnd))}`, tab: "schedules" });
+      });
+    }
+
+    const attn = items.length ? items.map((it) => `<div class="row click" tabindex="0" role="button"
+        ${it.tab ? `data-goto="${esc(it.tab)}"` : ""}${it.moreInfo ? ` data-more-info="${esc(it.moreInfo)}"` : ""}>
+        <ha-icon icon="${it.icon}" class="attn-icon ${it.cls}"></ha-icon>
+        <div class="grow"><div class="t">${it.text}</div></div>
+        <ha-icon icon="mdi:chevron-right" class="goto-chev"></ha-icon>
+      </div>`).join("") : `<div class="empty">Nothing needs attention — all good.</div>`;
+
+    const log = v && !this._planErr ? (v.log || []).slice(0, 8) : [];
+    const logHtml = this._planErr ? `<div class="empty">${esc(this._planErr)}</div>`
+      : !v ? `<div class="empty">Loading…</div>`
+      : log.length ? log.map((e) => {
+          const d = new Date(e.ts * 1000);
+          const today = d.getDate() === new Date().getDate() && (Date.now() - d) / 864e5 < 1;
+          const when = today ? d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+            : d.toLocaleDateString([], { weekday: "short" }) + " " + d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+          return `<div class="e"><b>${esc(when)}</b><span>${esc(e.text)}</span></div>`;
+        }).join("")
+      : `<div class="empty">Nothing yet.</div>`;
+
+    pane.innerHTML = `<ha-card><div class="card">
+        <h3><span>Needs attention</span>${items.length ? `<span class="note">${items.length} to review</span>` : ""}</h3>
+        ${attn}
+      </div></ha-card>
+      <ha-card><div class="card log">
+        <h3><span>Planner catch-up</span>${v && !this._planErr ? `<button class="minibtn" data-goto="planner">Full log</button>` : ""}</h3>
+        ${logHtml}
+      </div></ha-card>`;
+
+    pane.querySelectorAll("[data-goto]").forEach((b) => {
+      const go = () => { this._tab = b.dataset.goto; this._update(true); };
+      b.onclick = go;
+      b.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(); } };
+    });
+    pane.querySelectorAll("[data-more-info]").forEach((b) => {
+      const open = () => this.dispatchEvent(new CustomEvent("hass-more-info",
+        { detail: { entityId: b.dataset.moreInfo }, bubbles: true, composed: true }));
+      b.onclick = open;
+      b.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } };
+    });
+  }
+
+  // ---- zones (map) -----------------------------------------------------------------------
   _paneZones(pane) {
     const r = this._related(this._robot), cam = this._st(r.camera), attrs = (cam && cam.attributes) || {};
     const name = attrs.map_name || "current map", isAdmin = this._isAdmin();

@@ -6,7 +6,13 @@ TapoVac-ADV registers a custom sidebar page called **Vacuum**, enabled by
 default (toggle it off in [Configuration](configuration.md#options)). It
 is a full control surface for the robot, organized as tabs:
 
-- **Home** - the live map with tappable rooms, quick cleaning controls and
+- **Home** - the default landing tab: a **Needs attention** list (low
+  consumables, overdue rooms, rooms not linked to a Home Assistant area, a
+  schedule that falls inside Do Not Disturb, or a reported robot problem),
+  each entry tapping straight to the tab that explains it, and a
+  **Planner catch-up** card with the smart cleaning planner's most recent
+  decisions and a shortcut to its full log.
+- **Vacuum** - the live map with tappable rooms, quick cleaning controls and
   saved presets. While no map image is available yet (e.g. just off the
   dock, not yet localised), a hand-drawn "locating" animation stands in
   for it - turn it off with the [Locating Animation
