@@ -676,7 +676,7 @@ class TapoPlannerPanel extends HTMLElement {
   }
 
   // ---- home (overview) tab -------------------------------------------------------------
-  _paneHome(pane) {
+  async _paneHome(pane) {
     const r = this._related(this._robot), vac = this._st(this._robot);
     if (!vac) { pane.innerHTML = `<ha-card><div class="card"><div class="empty">No data yet.</div></div></ha-card>`; return; }
     const cons = vac.attributes.consumables || {};
@@ -713,27 +713,50 @@ class TapoPlannerPanel extends HTMLElement {
         <ha-icon icon="mdi:chevron-right" class="goto-chev"></ha-icon>
       </div>`).join("") : `<div class="empty">Nothing needs attention — all good.</div>`;
 
-    const log = v && !this._planErr ? (v.log || []).slice(0, 8) : [];
-    const logHtml = this._planErr ? `<div class="empty">${esc(this._planErr)}</div>`
-      : !v ? `<div class="empty">Loading…</div>`
-      : log.length ? log.map((e) => {
-          const d = new Date(e.ts * 1000);
-          const today = d.getDate() === new Date().getDate() && (Date.now() - d) / 864e5 < 1;
-          const when = today ? d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
-            : d.toLocaleDateString([], { weekday: "short" }) + " " + d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-          return `<div class="e"><b>${esc(when)}</b><span>${esc(e.text)}</span></div>`;
-        }).join("")
-      : `<div class="empty">Nothing yet.</div>`;
+    const haveRecords = this._records && this._recordsFor === this._robot;
 
     pane.innerHTML = `<ha-card><div class="card">
         <h3><span>Needs attention</span>${items.length ? `<span class="note">${items.length} to review</span>` : ""}</h3>
         ${attn}
       </div></ha-card>
-      <ha-card><div class="card log">
-        <h3><span>Planner catch-up</span>${v && !this._planErr ? `<button class="minibtn" data-goto="planner">Full log</button>` : ""}</h3>
-        ${logHtml}
-      </div></ha-card>`;
+      ${this._catchupCard(haveRecords ? this._records : null)}`;
+    this._wireHome(pane);
 
+    if (!haveRecords) {
+      await this._ensureRecords();
+      if (this._tab !== "home") return;
+      this._paneHome(pane);
+    }
+  }
+
+  // Simple from-to ranges of actual cleaning runs in the last 2 days - not the planner's
+  // own (more verbose) decision log, which stays on the Planner tab.
+  _catchupCard(records) {
+    if (!records) return `<ha-card><div class="card log"><h3><span>Catch-up</span><span class="note">last 2 days</span></h3>
+      <div class="empty">Loading…</div></div></ha-card>`;
+    const since = Date.now() / 1000 - 2 * 86400;
+    const fmt = (d) => d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    const rows = (records.recs || [])
+      .filter((x) => x.started != null && x.started >= since)
+      .sort((a, b) => b.started - a.started)
+      .map((x) => {
+        const start = new Date(x.started * 1000);
+        const today = start.getDate() === new Date().getDate() && (Date.now() - start) / 864e5 < 1;
+        const day = today ? "Today" : start.toLocaleDateString([], { weekday: "short" });
+        const end = x.minutes != null ? new Date(x.started * 1000 + x.minutes * 60000) : null;
+        const when = `${day} ${fmt(start)}${end ? `–${fmt(end)}` : ""}`;
+        const meta = [x.area != null ? `${x.area} m²` : null, x.error ? `error ${x.error}` : null]
+          .filter(Boolean).join(" · ") || "Cleaning run";
+        return `<div class="e"><b>${esc(when)}</b><span>${esc(meta)}</span></div>`;
+      }).join("");
+    return `<ha-card><div class="card log">
+        <h3><span>Catch-up</span><span class="note">last 2 days</span>
+          <button class="minibtn" data-goto="history">Full history</button></h3>
+        ${rows || `<div class="empty">No cleaning in the last 2 days.</div>`}
+      </div></ha-card>`;
+  }
+
+  _wireHome(pane) {
     pane.querySelectorAll("[data-goto]").forEach((b) => {
       const go = () => { this._tab = b.dataset.goto; this._update(true); };
       b.onclick = go;
@@ -1281,19 +1304,25 @@ class TapoPlannerPanel extends HTMLElement {
     };
   }
 
+  // The robot's own clean records, shared by the History tab and the Home tab's catch-up
+  // card so neither re-fetches what the other already loaded for the current robot.
+  async _ensureRecords() {
+    if (this._records && this._recordsFor === this._robot) return this._records;
+    try {
+      const resp = await this._hass.connection.sendMessagePromise({ type: "call_service", domain: DOMAIN, service: "get_clean_records",
+        service_data: { entity_id: this._robot, limit: 100 }, return_response: true });
+      const body = (resp && resp.response) || {};
+      this._records = { recs: body.records || [], runs: body.total_runs, area: body.total_area, minutes: body.total_minutes };
+    } catch (e) { this._records = { recs: [], runs: null, area: null, minutes: null }; }
+    this._recordsFor = this._robot;
+    return this._records;
+  }
+
   // ---- history and stats --------------------------------------------------------------
   async _paneHistory(pane) {
     pane.innerHTML = `<ha-card><div class="card"><h3><span>Statistics</span></h3><div class="empty">Loading…</div></div></ha-card>
       <ha-card><div class="card"><h3><span>Recent runs</span></h3><div class="runs"><div class="empty">Loading…</div></div></div></ha-card>`;
-    if (!this._records || this._recordsFor !== this._robot) {
-      try {
-        const resp = await this._hass.connection.sendMessagePromise({ type: "call_service", domain: DOMAIN, service: "get_clean_records",
-          service_data: { entity_id: this._robot, limit: 100 }, return_response: true });
-        const body = (resp && resp.response) || {};
-        this._records = { recs: body.records || [], runs: body.total_runs, area: body.total_area, minutes: body.total_minutes };
-      } catch (e) { this._records = { recs: [], runs: null, area: null, minutes: null }; }
-      this._recordsFor = this._robot;
-    }
+    await this._ensureRecords();
     if (!this._historyMeta || this._historyMetaFor !== this._robot) {
       try { this._historyMeta = await this._hass.callWS({ type: "tapo_rv30/history/list", entity_id: this._robot }); }
       catch (e) { this._historyMeta = { runs: [], usage: null }; }
