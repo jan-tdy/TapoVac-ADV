@@ -673,6 +673,38 @@ class TapoPlannerPanel extends HTMLElement {
       el.onclick = open;
       el.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } };
     });
+    const waterId = hasMop ? r.selects.find((id) => id.includes("water_level")) : null;
+    let levels = left.querySelector("[data-left-levels]");
+    if (!levels) {
+      const card = document.createElement("ha-card");
+      card.innerHTML = `<div class="card" data-left-levels>
+        <h3><span>Cleaning levels</span></h3>
+        <div class="grid2">
+          <div><label>Suction</label><select class="lvl-suction">${FAN.map((f, i) => `<option value="${i + 1}">${f}</option>`).join("")}</select></div>
+          <div class="lvl-water-wrap"><label>Mop water</label><select class="lvl-water">${WATER.map((w, i) => `<option value="${i}">${w}</option>`).join("")}</select></div>
+        </div>
+      </div>`;
+      left.appendChild(card);
+      levels = card.querySelector("[data-left-levels]");
+      levels.querySelector(".lvl-suction").onchange = (e) =>
+        this._call("vacuum", "set_fan_speed", { fan_speed: FAN[Number(e.target.value) - 1] }, { entity_id: this._robot });
+      levels.querySelector(".lvl-water").onchange = (e) => {
+        if (levels.dataset.waterId) this._call("select", "select_option", { option: WATER[Number(e.target.value)] }, { entity_id: levels.dataset.waterId });
+      };
+    }
+    levels.dataset.waterId = waterId || "";
+    levels.querySelector(".lvl-water-wrap").hidden = !waterId;
+    const focused = this.shadowRoot.activeElement;
+    const suctionSel = levels.querySelector(".lvl-suction");
+    if (suctionSel !== focused) {
+      const idx = FAN.indexOf(a.fan_speed);
+      suctionSel.value = String((idx >= 0 ? idx : 1) + 1);
+    }
+    const waterSel = levels.querySelector(".lvl-water");
+    if (waterId && waterSel !== focused) {
+      const idx = WATER.indexOf((this._st(waterId) || {}).state);
+      waterSel.value = String(idx >= 0 ? idx : 0);
+    }
   }
 
   // ---- home (overview) tab -------------------------------------------------------------
