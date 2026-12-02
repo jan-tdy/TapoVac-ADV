@@ -195,6 +195,9 @@ proper `%` sensor rather than an attribute only.
   Floorplan](https://github.com/JohnKotrolos/ha-device-floorplan) that
   draw the trail in mm themselves. `path` and `path_points` are
   unchanged.
+- **v7.14.1:** Restricted the integration's Log tab websocket commands to
+  Home Assistant administrators, protecting diagnostic log contents and the
+  shared clear action from non-admin users.
 - **v7.14.0:** The sidebar page's left-hand panel - visible next to every
   tab, not just Drive - gained its own **Suction** and **Mop water**
   selects, so you can change how hard the robot vacuums or mops without
