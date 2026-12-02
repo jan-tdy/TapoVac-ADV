@@ -188,6 +188,13 @@ proper `%` sensor rather than an attribute only.
   covered when that's clear from the robot's own measured coverage per
   room (the same data behind the Rooms freshness graph) - not shown for a
   whole-house clean or one where no single room was covered well enough.
+- **v7.13.0:** The **Map** camera has a new `path_mm` attribute: the same
+  cleaning path as `path`, but as `[x, y]` real-world millimetres (the
+  frame `calibration_points` and the vacuum's `position_mm` already use)
+  instead of image pixels, for cards such as [Device
+  Floorplan](https://github.com/JohnKotrolos/ha-device-floorplan) that
+  draw the trail in mm themselves. `path` and `path_points` are
+  unchanged.
 - **v7.7.1:** Fixed (#137): a clean record whose timestamp is out of range made
   the **Last Clean** sensor raise `OSError` on every refresh and kept the entity
   from updating. It now reads unknown and logs one warning with the raw value.

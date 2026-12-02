@@ -41,7 +41,10 @@ class TapoMapCamera(CoordinatorEntity[TapoCoordinator], Camera):
     `room_geometry` / `map_geometry` attributes expose room coverage and
     millimetre coordinates for map-aware automations and dashboards. `path`
     is the current (or last) run's cleaning path as image pixels, in the same
-    frame as the picture, for cards that draw the trail themselves.
+    frame as the picture, for cards that draw the trail themselves; `path_mm`
+    is the same run in the real-world millimetres `calibration_points` and
+    `position_mm` use, for cards (e.g. Device Floorplan) that expect the trail
+    in that frame instead.
     """
     _attr_has_entity_name = True
     _attr_name = "Map"
@@ -50,7 +53,8 @@ class TapoMapCamera(CoordinatorEntity[TapoCoordinator], Camera):
     _attr_brand = "TP-Link"
     _attr_content_type = "image/png"
     _unrecorded_attributes = frozenset({"maps", "room_geometry", "rooms_last_cleaned", "last_clean",
-                                       "last_clean_url", "map_geometry", "calibration_points", "path"})
+                                       "last_clean_url", "map_geometry", "calibration_points", "path",
+                                       "path_mm"})
 
     def __init__(self, coordinator: TapoCoordinator, entry: ConfigEntry) -> None:
         CoordinatorEntity.__init__(self, coordinator)
@@ -70,6 +74,7 @@ class TapoMapCamera(CoordinatorEntity[TapoCoordinator], Camera):
             "maps": self.coordinator.maps,
             "path_points": len(self.coordinator.path_points),
             "path": self.coordinator.path_px,
+            "path_mm": [[x, y] for x, y in self.coordinator.path_points],
             "rooms": [r["name"] for r in self.coordinator.room_geometry],
             "room_geometry": [{**r, **freshness.get(r["name"], {})} for r in self.coordinator.room_geometry],
             "rooms_last_cleaned": freshness,

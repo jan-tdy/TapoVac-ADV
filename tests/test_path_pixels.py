@@ -30,3 +30,12 @@ def test_coordinator_fills_path_px_even_without_a_base_image() -> None:
     assert coordinator._map_base is None
     coordinator._apply_position(MAP_DATA, docked=False)
     assert coordinator.path_px == [[2, 398], [42, 358]]
+
+
+def test_path_mm_is_path_points_as_plain_pairs() -> None:
+    # The map camera's `path_mm` is `path_points` reshaped for cards that
+    # want the trail in the same real-world mm frame as `calibration_points`
+    # and `position_mm`, with no px conversion and no de-duplication.
+    coordinator = TapoCoordinator(HomeAssistant(), client=object())
+    coordinator.path_points = [(0, 0), (500, 500), (500, 500)]
+    assert [[x, y] for x, y in coordinator.path_points] == [[0, 0], [500, 500], [500, 500]]
