@@ -195,6 +195,11 @@ proper `%` sensor rather than an attribute only.
   Floorplan](https://github.com/JohnKotrolos/ha-device-floorplan) that
   draw the trail in mm themselves. `path` and `path_points` are
   unchanged.
+- **v7.14.0:** The sidebar page's left-hand panel - visible next to every
+  tab, not just Drive - gained its own **Suction** and **Mop water**
+  selects, so you can change how hard the robot vacuums or mops without
+  switching tabs. The mop water select is only shown while a mop is
+  attached.
 - **v7.7.1:** Fixed (#137): a clean record whose timestamp is out of range made
   the **Last Clean** sensor raise `OSError` on every refresh and kept the entity
   from updating. It now reads unknown and logs one warning with the raw value.

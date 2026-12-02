@@ -58,6 +58,14 @@ is a full control surface for the robot, organized as tabs:
 A robot switcher at the top of the page lets you flip between multiple
 vacuums without leaving the page.
 
+A left-hand panel stays visible next to every tab: quick Clean/Pause/Dock
+controls, a **Live status** card (Battery, Mop, Current room, Cleaning
+progress, Area cleaned, Cleaning time - each opens the entity's more-info
+dialog), and a **Cleaning levels** card with **Suction** and **Mop water**
+selects, so you can change how hard the robot vacuums or mops without
+switching tabs. The Mop water select only shows up while a mop is
+attached.
+
 ## Stock-card Lovelace dashboard
 
 If you'd rather not use the sidebar page - or want a starting point for
