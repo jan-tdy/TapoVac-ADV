@@ -203,6 +203,11 @@ proper `%` sensor rather than an attribute only.
   selects, so you can change how hard the robot vacuums or mops without
   switching tabs. The mop water select is only shown while a mop is
   attached.
+- **v7.15.0:** Tapping a run in the Home tab's **Catch-up** card now opens
+  a detail dialog with its map (if it can still be read), rooms, area,
+  duration and any error. A new **Relative catch-up times** toggle in
+  Settings shows each run as "2 h ago" instead of the weekday and time -
+  a per-browser preference, not synced between devices.
 - **v7.7.1:** Fixed (#137): a clean record whose timestamp is out of range made
   the **Last Clean** sensor raise `OSError` on every refresh and kept the entity
   from updating. It now reads unknown and logs one warning with the raw value.
