@@ -222,6 +222,8 @@ ha-entity-picker { max-width: 300px; --ha-switch-checked-color: var(--vc-accent)
 .log .e { display: flex; gap: 10px; padding: 6px 0; border-top: 1px solid var(--divider-color); font-size: .88em; }
 .log .e:first-of-type { border-top: 0; }
 .log .e b { font-weight: 400; color: var(--secondary-text-color); width: 128px; flex: none; }
+.log .e.click { cursor: pointer; margin: 0 -8px; padding: 6px 8px; border-radius: 8px; }
+.log .e.click:hover, .log .e.click:focus-visible { background: var(--secondary-background-color, rgba(127,127,127,.1)); outline: none; }
 .empty { padding: 20px; text-align: center; color: var(--secondary-text-color); font-size: .9em; }
 .err { color: var(--error-color, #db4437); font-size: .88em; }
 
@@ -339,6 +341,7 @@ class TapoPlannerPanel extends HTMLElement {
     this._mapPic = null;
     this._mapUrl = null;
     this._mapRotation = 0;
+    this._relativeCatchup = this._loadRelativeCatchup();
     this._chartObserver = null;
     this._robot = null;
     this._editing = null;   // schedule being edited (object) or {} for new, or null
@@ -446,6 +449,30 @@ class TapoPlannerPanel extends HTMLElement {
     const st = id ? this._st(id) : null;
     const value = Number(st && st.state);
     this._mapRotation = [0, 90, 180, 270].includes(value) ? value : 0;
+  }
+
+  // Relative catch-up timestamps are a display-only preference (no robot behaviour behind
+  // it), so it stays in this browser's localStorage rather than a backend entity.
+  _loadRelativeCatchup() {
+    try { return localStorage.getItem("tapo_rv30_relative_catchup") === "1"; }
+    catch (e) { return false; }
+  }
+
+  _saveRelativeCatchup(on) {
+    this._relativeCatchup = on;
+    try { localStorage.setItem("tapo_rv30_relative_catchup", on ? "1" : "0"); } catch (e) { /* storage unavailable */ }
+  }
+
+  // "2h ago"-style label for a catch-up run; falls back to the absolute weekday+time
+  // format once a run is far enough back that a relative label stops being useful.
+  _relTime(start) {
+    const s = Math.max(0, (Date.now() - start.getTime()) / 1000);
+    if (s < 45) return "Just now";
+    if (s < 3600) return `${Math.round(s / 60)} min ago`;
+    if (s < 86400) return `${Math.round(s / 3600)} h ago`;
+    if (s < 2 * 86400) return "Yesterday";
+    if (s < 7 * 86400) return `${Math.round(s / 86400)} d ago`;
+    return null;
   }
 
   _saveMapRotation() {
@@ -769,20 +796,21 @@ class TapoPlannerPanel extends HTMLElement {
     if (!records) return `<ha-card><div class="card log"><h3><span>Catch-up</span><span class="note">last 5 cleans</span></h3>
       <div class="empty">Loading…</div></div></ha-card>`;
     const fmt = (d) => d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-    const rows = (records.recs || [])
+    this._catchupRows = (records.recs || [])
       .filter((x) => x.started != null)
       .sort((a, b) => b.started - a.started)
-      .slice(0, 5)
-      .map((x) => {
+      .slice(0, 5);
+    const rows = this._catchupRows.map((x, i) => {
         const start = new Date(x.started * 1000);
         const today = start.getDate() === new Date().getDate() && (Date.now() - start) / 864e5 < 1;
         const day = today ? "Today" : start.toLocaleDateString([], { weekday: "short" });
         const end = x.minutes != null ? new Date(x.started * 1000 + x.minutes * 60000) : null;
-        const when = `${day} ${fmt(start)}${end ? `–${fmt(end)}` : ""}`;
+        const rel = this._relativeCatchup ? this._relTime(start) : null;
+        const when = rel || `${day} ${fmt(start)}${end ? `–${fmt(end)}` : ""}`;
         const meta = [(x.rooms && x.rooms.length) ? x.rooms.join(", ") : null,
           x.area != null ? `${x.area} m²` : null, x.error ? `error ${x.error}` : null]
           .filter(Boolean).join(" · ") || "Cleaning run";
-        return `<div class="e"><b>${esc(when)}</b><span>${esc(meta)}</span></div>`;
+        return `<div class="e click" tabindex="0" role="button" data-catchup="${i}"><b>${esc(when)}</b><span>${esc(meta)}</span></div>`;
       }).join("");
     return `<ha-card><div class="card log">
         <h3><span>Catch-up</span><span class="note">last 5 cleans</span>
@@ -803,6 +831,41 @@ class TapoPlannerPanel extends HTMLElement {
       b.onclick = open;
       b.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } };
     });
+    pane.querySelectorAll("[data-catchup]").forEach((b) => {
+      const open = () => this._catchupView(this._catchupRows[Number(b.dataset.catchup)]);
+      b.onclick = open;
+      b.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } };
+    });
+  }
+
+  // A catch-up row's own detail dialog: the run's map (if it can still be read) plus the
+  // rooms, area, duration and error that the plain from-to row doesn't have space for.
+  async _catchupView(x) {
+    if (!x || x.started == null) return;
+    this._loadMapRotation(this._robot);
+    const start = new Date(x.started * 1000);
+    const end = x.minutes != null ? new Date(x.started * 1000 + x.minutes * 60000) : null;
+    const fmt = (d) => d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    const when = `${start.toLocaleDateString([], { weekday: "long", day: "numeric", month: "short" })} · ${fmt(start)}${end ? `–${fmt(end)}` : ""}`;
+    const details = [x.rooms && x.rooms.length ? `Rooms: ${x.rooms.join(", ")}` : null,
+      x.area != null ? `${x.area} m² cleaned` : null,
+      x.minutes != null ? `${x.minutes} min` : null,
+      x.error ? `Error ${x.error}` : null].filter(Boolean);
+    const box = document.createElement("div");
+    box.className = "lightbox";
+    box.innerHTML = `<div class="lb-wrap"><div class="lb-stage"><img alt="clean map"></div></div>
+      <div class="lb-info"><b>${esc(when)}</b>${details.length ? `<div>${esc(details.join(" · "))}</div>` : ""}</div>`;
+    box.onclick = (e) => { if (e.target === box) box.remove(); };
+    this.shadowRoot.appendChild(box);
+    const img = box.querySelector("img"), wrap = box.querySelector(".lb-wrap");
+    img.onload = () => this._fitRotatedPreview(wrap, box.querySelector(".lb-stage"), img);
+    try {
+      const res = await this._hass.callWS({ type: "tapo_rv30/history/image", entity_id: this._robot, started: x.started });
+      img.src = res.image;
+    } catch (e) {
+      wrap.remove();
+      box.querySelector(".lb-info").insertAdjacentHTML("beforeend", `<div class="err">${esc((e && e.message) || "Map not available")}</div>`);
+    }
   }
 
   // ---- zones (map) -----------------------------------------------------------------------
@@ -2183,7 +2246,13 @@ class TapoPlannerPanel extends HTMLElement {
       return `<div class="row"><div class="grow"><div class="t">${esc(strip(s.attributes.friendly_name))}</div><div class="s">${esc(s.state)} ${esc(s.attributes.unit_of_measurement || "")}</div></div><input type="range" data-num="${esc(id)}" min="${s.attributes.min}" max="${s.attributes.max}" step="${s.attributes.step || 1}" value="${esc(s.state)}"></div>`; }).join("");
     const tim = r.times.map((id) => { const s = this._st(id);
       return `<div class="row"><div class="grow"><div class="t">${esc(strip(s.attributes.friendly_name))}</div></div><input type="time" data-time="${esc(id)}" value="${esc(String(s.state).slice(0, 5))}"></div>`; }).join("");
-    pane.innerHTML = `<ha-card><div class="card"><h3><span>Settings</span></h3>${sw}${sel}${tim}${num}${(sw || sel || num || tim) ? "" : `<div class="empty">No settings entities.</div>`}</div></ha-card>`;
+    pane.innerHTML = `<ha-card><div class="card"><h3><span>Display</span></h3>
+        <div class="row"><div class="grow"><div class="t">Relative catch-up times</div><div class="s">Home tab's Catch-up card shows "2 h ago" instead of the weekday and time. This browser only.</div></div>
+          <button class="switch ${this._relativeCatchup ? "on" : ""}" data-relative-catchup></button></div>
+      </div></ha-card>
+      <ha-card><div class="card"><h3><span>Settings</span></h3>${sw}${sel}${tim}${num}${(sw || sel || num || tim) ? "" : `<div class="empty">No settings entities.</div>`}</div></ha-card>`;
+    const relSw = pane.querySelector("[data-relative-catchup]");
+    relSw.onclick = () => { relSw.classList.toggle("on"); this._saveRelativeCatchup(relSw.classList.contains("on")); };
     pane.querySelectorAll("[data-sw]").forEach((b) => b.onclick = () => this._call("switch", b.classList.contains("on") ? "turn_off" : "turn_on", {}, { entity_id: b.dataset.sw }));
     pane.querySelectorAll("[data-sel]").forEach((e) => e.onchange = () => this._call("select", "select_option", { option: e.value }, { entity_id: e.dataset.sel }));
     pane.querySelectorAll("[data-num]").forEach((e) => e.onchange = () => this._call("number", "set_value", { value: Number(e.value) }, { entity_id: e.dataset.num }));
