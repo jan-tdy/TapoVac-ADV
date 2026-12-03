@@ -46,6 +46,7 @@ def async_setup_log_ws(hass: HomeAssistant) -> None:
     vol.Required("entity_id"): str,
     vol.Optional("limit"): int,
 })
+@websocket_api.require_admin
 @websocket_api.async_response
 async def ws_log_list(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
     if _coord(hass, msg["entity_id"]) is None:
@@ -64,6 +65,7 @@ async def ws_log_list(hass: HomeAssistant, connection: websocket_api.ActiveConne
     vol.Required("type"): "tapo_rv30/log/clear",
     vol.Required("entity_id"): str,
 })
+@websocket_api.require_admin
 @websocket_api.async_response
 async def ws_log_clear(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
     if _coord(hass, msg["entity_id"]) is None:
