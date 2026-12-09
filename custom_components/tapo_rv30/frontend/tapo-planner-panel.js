@@ -260,6 +260,12 @@ canvas.chart { width: 100%; height: 140px; display: block; }
 .dlg h3 { margin: 0 0 10px; font-size: 1.2em; font-weight: 500; color: var(--primary-text-color); }
 .dlg p { margin: 0 0 8px; color: var(--secondary-text-color); }
 .dlg ul { margin: 0; padding-left: 20px; color: var(--primary-text-color); }
+.dlg.wide { width: min(560px, 100%); }
+.dlg .dlg-map { display: flex; justify-content: center; margin-bottom: 10px; }
+.dlg .lb-wrap { position: relative; }
+.dlg .lb-stage { position: absolute; top: 50%; left: 50%; display: flex; }
+.dlg .lb-stage img { width: 100%; height: 100%; border-radius: 8px; }
+.dlg .dlg-err { color: var(--error-color, #db4437); }
 .dlg .dlg-actions { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 16px 16px; }
 .lightbox { position: fixed; inset: 0; background: rgba(0,0,0,.72); display: flex; align-items: center; justify-content: center; z-index: 9; padding: 20px; }
 .lightbox img { max-width: 92vw; max-height: 78vh; border-radius: 10px; background: #1b1b1b; }
@@ -883,19 +889,29 @@ class TapoPlannerPanel extends HTMLElement {
       x.minutes != null ? `${x.minutes} min` : null,
       x.error ? `Error ${x.error}` : null].filter(Boolean);
     const box = document.createElement("div");
-    box.className = "lightbox";
-    box.innerHTML = `<div class="lb-wrap"><div class="lb-stage"><img alt="clean map"></div></div>
-      <div class="lb-info"><b>${esc(when)}</b>${details.length ? `<div>${esc(details.join(" · "))}</div>` : ""}</div>`;
-    box.onclick = (e) => { if (e.target === box) box.remove(); };
+    box.className = "dlg-backdrop";
+    box.innerHTML = `<ha-card class="dlg wide" role="dialog" aria-modal="true" aria-label="Clean detail">
+      <div class="dlg-body"><h3>${esc(when)}</h3>
+        <div class="dlg-map"><div class="lb-wrap"><div class="lb-stage"><img alt="clean map"></div></div></div>
+        ${details.length ? `<ul class="dlg-details">${details.map((d) => `<li>${esc(d)}</li>`).join("")}</ul>` : ""}
+        <div class="dlg-err err" hidden></div></div>
+      <div class="dlg-actions"><button class="btn primary" data-dlg-close>Close</button></div>
+    </ha-card>`;
+    const close = () => { document.removeEventListener("keydown", onKey, true); box.remove(); };
+    const onKey = (e) => { if (e.key === "Escape") { e.stopPropagation(); close(); } };
+    document.addEventListener("keydown", onKey, true);
+    box.onclick = (e) => { if (e.target === box) close(); };
+    box.querySelector("[data-dlg-close]").onclick = close;
     this.shadowRoot.appendChild(box);
     const img = box.querySelector("img"), wrap = box.querySelector(".lb-wrap");
-    img.onload = () => this._fitRotatedPreview(wrap, box.querySelector(".lb-stage"), img);
+    img.onload = () => this._fitRotatedPreview(wrap, box.querySelector(".lb-stage"), img, Math.min(512, window.innerWidth - 90));
     try {
       const res = await this._hass.callWS({ type: "tapo_rv30/history/image", entity_id: this._robot, started: x.started });
       img.src = res.image;
     } catch (e) {
-      wrap.remove();
-      box.querySelector(".lb-info").insertAdjacentHTML("beforeend", `<div class="err">${esc((e && e.message) || "Map not available")}</div>`);
+      box.querySelector(".dlg-map").remove();
+      const er = box.querySelector(".dlg-err");
+      er.textContent = (e && e.message) || "Map not available"; er.hidden = false;
     }
   }
 
@@ -1569,10 +1585,10 @@ class TapoPlannerPanel extends HTMLElement {
   // Fit an image rotated by this._mapRotation into its final on-screen box: `wrap` gets the
   // correct-aspect-ratio box (honouring a max size), `stage` is sized pre-rotation (swapped
   // for 90/270) and centred on it, exactly like the vacuum tab's own map view.
-  _fitRotatedPreview(wrap, stage, img) {
+  _fitRotatedPreview(wrap, stage, img, maxWpx) {
     if (!img.naturalWidth) return;
     const rot = this._mapRotation || 0, rotated = rot % 180 !== 0;
-    const maxW = window.innerWidth * 0.84, maxH = window.innerHeight * 0.7;
+    const maxW = maxWpx || window.innerWidth * 0.84, maxH = window.innerHeight * 0.7;
     const ratio = rotated ? img.naturalHeight / img.naturalWidth : img.naturalWidth / img.naturalHeight;
     const boxW = Math.min(maxW, maxH * ratio), boxH = boxW / ratio;
     wrap.style.width = `${boxW}px`; wrap.style.height = `${boxH}px`;

@@ -210,7 +210,9 @@ proper `%` sensor rather than an attribute only.
   a per-browser preference, not synced between devices.
 - **v7.16.0:** **Clean selected** on the Vacuum tab now asks for confirmation
   first, in a Home Assistant-styled dialog that lists the selected rooms,
-  instead of starting the robot on the first tap.
+  instead of starting the robot on the first tap. Tapping a Catch-up run
+  now opens its map and details in the same kind of dialog rather than a
+  bare full-screen lightbox.
 - **v7.7.1:** Fixed (#137): a clean record whose timestamp is out of range made
   the **Last Clean** sensor raise `OSError` on every refresh and kept the entity
   from updating. It now reads unknown and logs one warning with the raw value.
