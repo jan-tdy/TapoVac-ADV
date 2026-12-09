@@ -427,6 +427,7 @@ class TapoPlannerPanel extends HTMLElement {
     this._dropSub();
     if (this._chartObserver) { this._chartObserver.disconnect(); this._chartObserver = null; }
     if (this._stopDrive) this._stopDrive();
+    if (this._modalClose) this._modalClose();
   }
 
   // ---- data ------------------------------------------------------------------------
@@ -851,6 +852,41 @@ class TapoPlannerPanel extends HTMLElement {
     });
   }
 
+  // Shared modal plumbing: Escape closes, Tab stays inside, a press that *starts* on the backdrop
+  // dismisses, focus moves in on open and back to the opener on close, and the panel being removed
+  // while it is open cleans it up. Returns close(); onClose runs once on any dismissal.
+  _openModal(box, focusEl, onClose) {
+    const opener = this.shadowRoot.activeElement;
+    const openerAttr = opener && [...opener.attributes].map((a) => a.name).find((n) => n.startsWith("data-"));
+    let closed = false;
+    const close = () => {
+      if (closed) return;
+      closed = true;
+      document.removeEventListener("keydown", onKey, true);
+      box.remove();
+      if (this._modalClose === close) this._modalClose = null;
+      const back = opener && opener.isConnected ? opener : (openerAttr && this.shadowRoot.querySelector(`[${openerAttr}]`));
+      if (back && back.focus) back.focus();
+      if (onClose) onClose();
+    };
+    const onKey = (e) => {
+      if (e.key === "Escape") { e.stopPropagation(); close(); return; }
+      if (e.key !== "Tab") return;
+      const f = [...box.querySelectorAll("button:not([disabled])")];
+      if (!f.length) return;
+      const cur = this.shadowRoot.activeElement, i = f.indexOf(cur);
+      e.preventDefault();
+      f[e.shiftKey ? (i <= 0 ? f.length - 1 : i - 1) : (i < 0 || i === f.length - 1 ? 0 : i + 1)].focus();
+    };
+    document.addEventListener("keydown", onKey, true);
+    box.onmousedown = (e) => { if (e.target === box) close(); };
+    if (this._modalClose) this._modalClose();
+    this._modalClose = close;
+    this.shadowRoot.appendChild(box);
+    if (focusEl) focusEl.focus();
+    return close;
+  }
+
   // Home Assistant-styled confirmation dialog (replaces window.confirm). Resolves true on the
   // confirm button, false on Cancel, Escape or a tap on the backdrop.
   _confirmDialog({ title, body, list, confirmLabel = "OK", icon }) {
@@ -863,15 +899,10 @@ class TapoPlannerPanel extends HTMLElement {
         <div class="dlg-actions"><button class="btn" data-dlg-no>Cancel</button>
           <button class="btn primary" data-dlg-yes>${icon ? `<ha-icon icon="${esc(icon)}"></ha-icon>` : ""}<span>${esc(confirmLabel)}</span></button></div>
       </ha-card>`;
-      const done = (v) => { document.removeEventListener("keydown", onKey, true); box.remove(); resolve(v); };
-      const onKey = (e) => { if (e.key === "Escape") { e.stopPropagation(); done(false); } };
-      document.addEventListener("keydown", onKey, true);
-      box.onclick = (e) => { if (e.target === box) done(false); };
-      box.querySelector("[data-dlg-no]").onclick = () => done(false);
-      const yes = box.querySelector("[data-dlg-yes]");
-      yes.onclick = () => done(true);
-      this.shadowRoot.appendChild(box);
-      yes.focus();
+      let result = false;
+      const close = this._openModal(box, box.querySelector("[data-dlg-yes]"), () => resolve(result));
+      box.querySelector("[data-dlg-no]").onclick = close;
+      box.querySelector("[data-dlg-yes]").onclick = () => { result = true; close(); };
     });
   }
 
@@ -897,12 +928,8 @@ class TapoPlannerPanel extends HTMLElement {
         <div class="dlg-err err" hidden></div></div>
       <div class="dlg-actions"><button class="btn primary" data-dlg-close>Close</button></div>
     </ha-card>`;
-    const close = () => { document.removeEventListener("keydown", onKey, true); box.remove(); };
-    const onKey = (e) => { if (e.key === "Escape") { e.stopPropagation(); close(); } };
-    document.addEventListener("keydown", onKey, true);
-    box.onclick = (e) => { if (e.target === box) close(); };
-    box.querySelector("[data-dlg-close]").onclick = close;
-    this.shadowRoot.appendChild(box);
+    const closeBtn = box.querySelector("[data-dlg-close]");
+    closeBtn.onclick = this._openModal(box, closeBtn);
     const img = box.querySelector("img"), wrap = box.querySelector(".lb-wrap");
     img.onload = () => this._fitRotatedPreview(wrap, box.querySelector(".lb-stage"), img, Math.min(512, window.innerWidth - 90));
     try {
@@ -1211,14 +1238,14 @@ class TapoPlannerPanel extends HTMLElement {
     });
     const cb = pane.querySelector("[data-clean-sel]");
     if (cb) cb.onclick = async () => {
-      const rooms = [...this._cleanSel];
+      const rooms = [...this._cleanSel], mapId = this._selMapId;
       if (!rooms.length) return;
       const go = await this._confirmDialog({
         title: "Clean selected rooms?",
         body: `The robot will start cleaning ${rooms.length === 1 ? "this room" : `these ${rooms.length} rooms`}:`,
         list: rooms, confirmLabel: "Start cleaning", icon: "mdi:play" });
       if (!go) return;
-      const ok = await this._call(DOMAIN, "clean_rooms", { rooms }, { entity_id: this._robot });
+      const ok = await this._call(DOMAIN, "clean_rooms", mapId ? { rooms, map_id: mapId } : { rooms }, { entity_id: this._robot });
       if (ok) { this._activeCleanRooms = new Set(rooms); this._cleanSel = new Set(); this._update(true); }
     };
     const cl = pane.querySelector("[data-clear-sel]");
