@@ -254,6 +254,13 @@ canvas.chart { width: 100%; height: 140px; display: block; }
 .bkcard .meta .acts { display: flex; gap: 6px; margin-top: 9px; }
 .bkcard .meta .acts .btn { flex: 1; justify-content: center; padding: 7px 6px; }
 .src { font-size: .68em; text-transform: uppercase; letter-spacing: .04em; padding: 2px 6px; border-radius: 6px; background: var(--secondary-background-color); color: var(--secondary-text-color); }
+.dlg-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,.5); display: flex; align-items: center; justify-content: center; z-index: 10; padding: 20px; }
+.dlg { width: min(420px, 100%); max-height: 80vh; display: flex; flex-direction: column; overflow: hidden; }
+.dlg .dlg-body { padding: 20px 24px 8px; overflow-y: auto; }
+.dlg h3 { margin: 0 0 10px; font-size: 1.2em; font-weight: 500; color: var(--primary-text-color); }
+.dlg p { margin: 0 0 8px; color: var(--secondary-text-color); }
+.dlg ul { margin: 0; padding-left: 20px; color: var(--primary-text-color); }
+.dlg .dlg-actions { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 16px 16px; }
 .lightbox { position: fixed; inset: 0; background: rgba(0,0,0,.72); display: flex; align-items: center; justify-content: center; z-index: 9; padding: 20px; }
 .lightbox img { max-width: 92vw; max-height: 78vh; border-radius: 10px; background: #1b1b1b; }
 .lightbox .lb-info { position: absolute; bottom: 16px; left: 0; right: 0; text-align: center; color: #fff; font-size: .86em; }
@@ -838,6 +845,30 @@ class TapoPlannerPanel extends HTMLElement {
     });
   }
 
+  // Home Assistant-styled confirmation dialog (replaces window.confirm). Resolves true on the
+  // confirm button, false on Cancel, Escape or a tap on the backdrop.
+  _confirmDialog({ title, body, list, confirmLabel = "OK", icon }) {
+    return new Promise((resolve) => {
+      const box = document.createElement("div");
+      box.className = "dlg-backdrop";
+      box.innerHTML = `<ha-card class="dlg" role="dialog" aria-modal="true" aria-label="${esc(title)}">
+        <div class="dlg-body"><h3>${esc(title)}</h3>${body ? `<p>${esc(body)}</p>` : ""}
+          ${list && list.length ? `<ul>${list.map((n) => `<li>${esc(n)}</li>`).join("")}</ul>` : ""}</div>
+        <div class="dlg-actions"><button class="btn" data-dlg-no>Cancel</button>
+          <button class="btn primary" data-dlg-yes>${icon ? `<ha-icon icon="${esc(icon)}"></ha-icon>` : ""}<span>${esc(confirmLabel)}</span></button></div>
+      </ha-card>`;
+      const done = (v) => { document.removeEventListener("keydown", onKey, true); box.remove(); resolve(v); };
+      const onKey = (e) => { if (e.key === "Escape") { e.stopPropagation(); done(false); } };
+      document.addEventListener("keydown", onKey, true);
+      box.onclick = (e) => { if (e.target === box) done(false); };
+      box.querySelector("[data-dlg-no]").onclick = () => done(false);
+      const yes = box.querySelector("[data-dlg-yes]");
+      yes.onclick = () => done(true);
+      this.shadowRoot.appendChild(box);
+      yes.focus();
+    });
+  }
+
   // A catch-up row's own detail dialog: the run's map (if it can still be read) plus the
   // rooms, area, duration and error that the plain from-to row doesn't have space for.
   async _catchupView(x) {
@@ -1166,6 +1197,11 @@ class TapoPlannerPanel extends HTMLElement {
     if (cb) cb.onclick = async () => {
       const rooms = [...this._cleanSel];
       if (!rooms.length) return;
+      const go = await this._confirmDialog({
+        title: "Clean selected rooms?",
+        body: `The robot will start cleaning ${rooms.length === 1 ? "this room" : `these ${rooms.length} rooms`}:`,
+        list: rooms, confirmLabel: "Start cleaning", icon: "mdi:play" });
+      if (!go) return;
       const ok = await this._call(DOMAIN, "clean_rooms", { rooms }, { entity_id: this._robot });
       if (ok) { this._activeCleanRooms = new Set(rooms); this._cleanSel = new Set(); this._update(true); }
     };

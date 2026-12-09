@@ -208,6 +208,9 @@ proper `%` sensor rather than an attribute only.
   duration and any error. A new **Relative catch-up times** toggle in
   Settings shows each run as "2 h ago" instead of the weekday and time -
   a per-browser preference, not synced between devices.
+- **v7.16.0:** **Clean selected** on the Vacuum tab now asks for confirmation
+  first, in a Home Assistant-styled dialog that lists the selected rooms,
+  instead of starting the robot on the first tap.
 - **v7.7.1:** Fixed (#137): a clean record whose timestamp is out of range made
   the **Last Clean** sensor raise `OSError` on every refresh and kept the entity
   from updating. It now reads unknown and logs one warning with the raw value.
