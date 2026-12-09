@@ -19,7 +19,8 @@ is a full control surface for the robot, organized as tabs:
   each run as "2 h ago" instead of the weekday and time - a per-browser
   preference, not synced between devices.
 - **Vacuum** - the live map with tappable rooms, quick cleaning controls and
-  saved presets. While no map image is available yet (e.g. just off the
+  saved presets. **Clean selected** asks for confirmation (listing the
+  chosen rooms) before the robot starts. While no map image is available yet (e.g. just off the
   dock, not yet localised), a hand-drawn "locating" animation stands in
   for it - turn it off with the [Locating Animation
   switch](entities.md#switch) to leave that area empty instead.

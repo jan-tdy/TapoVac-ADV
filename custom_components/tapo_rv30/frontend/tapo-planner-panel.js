@@ -254,6 +254,19 @@ canvas.chart { width: 100%; height: 140px; display: block; }
 .bkcard .meta .acts { display: flex; gap: 6px; margin-top: 9px; }
 .bkcard .meta .acts .btn { flex: 1; justify-content: center; padding: 7px 6px; }
 .src { font-size: .68em; text-transform: uppercase; letter-spacing: .04em; padding: 2px 6px; border-radius: 6px; background: var(--secondary-background-color); color: var(--secondary-text-color); }
+.dlg-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,.5); display: flex; align-items: center; justify-content: center; z-index: 10; padding: 20px; }
+.dlg { width: min(420px, 100%); max-height: 80vh; display: flex; flex-direction: column; overflow: hidden; }
+.dlg .dlg-body { padding: 20px 24px 8px; overflow-y: auto; }
+.dlg h3 { margin: 0 0 10px; font-size: 1.2em; font-weight: 500; color: var(--primary-text-color); }
+.dlg p { margin: 0 0 8px; color: var(--secondary-text-color); }
+.dlg ul { margin: 0; padding-left: 20px; color: var(--primary-text-color); }
+.dlg.wide { width: min(560px, 100%); }
+.dlg .dlg-map { display: flex; justify-content: center; margin-bottom: 10px; }
+.dlg .lb-wrap { position: relative; }
+.dlg .lb-stage { position: absolute; top: 50%; left: 50%; display: flex; }
+.dlg .lb-stage img { width: 100%; height: 100%; border-radius: 8px; }
+.dlg .dlg-err { color: var(--error-color, #db4437); }
+.dlg .dlg-actions { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 16px 16px; }
 .lightbox { position: fixed; inset: 0; background: rgba(0,0,0,.72); display: flex; align-items: center; justify-content: center; z-index: 9; padding: 20px; }
 .lightbox img { max-width: 92vw; max-height: 78vh; border-radius: 10px; background: #1b1b1b; }
 .lightbox .lb-info { position: absolute; bottom: 16px; left: 0; right: 0; text-align: center; color: #fff; font-size: .86em; }
@@ -414,6 +427,7 @@ class TapoPlannerPanel extends HTMLElement {
     this._dropSub();
     if (this._chartObserver) { this._chartObserver.disconnect(); this._chartObserver = null; }
     if (this._stopDrive) this._stopDrive();
+    if (this._modalClose) this._modalClose();
   }
 
   // ---- data ------------------------------------------------------------------------
@@ -838,6 +852,61 @@ class TapoPlannerPanel extends HTMLElement {
     });
   }
 
+  // Shared modal plumbing: Escape closes, Tab stays inside, a press that *starts* on the backdrop
+  // dismisses, focus moves in on open and back to the opener on close, and the panel being removed
+  // while it is open cleans it up. Returns close(); onClose runs once on any dismissal.
+  _openModal(box, focusEl, onClose) {
+    const opener = this.shadowRoot.activeElement;
+    const openerAttr = opener && [...opener.attributes].find((a) => a.name.startsWith("data-"));
+    const openerSel = openerAttr && `[${openerAttr.name}="${CSS.escape(openerAttr.value)}"]`;
+    let closed = false;
+    const close = () => {
+      if (closed) return;
+      closed = true;
+      document.removeEventListener("keydown", onKey, true);
+      box.remove();
+      if (this._modalClose === close) this._modalClose = null;
+      const back = opener && opener.isConnected ? opener : (openerSel && this.shadowRoot.querySelector(openerSel));
+      if (back && back.focus) back.focus();
+      if (onClose) onClose();
+    };
+    const onKey = (e) => {
+      if (e.key === "Escape") { e.stopPropagation(); close(); return; }
+      if (e.key !== "Tab") return;
+      const f = [...box.querySelectorAll("button:not([disabled])")];
+      if (!f.length) return;
+      const cur = this.shadowRoot.activeElement, i = f.indexOf(cur);
+      e.preventDefault();
+      f[e.shiftKey ? (i <= 0 ? f.length - 1 : i - 1) : (i < 0 || i === f.length - 1 ? 0 : i + 1)].focus();
+    };
+    document.addEventListener("keydown", onKey, true);
+    box.onmousedown = (e) => { if (e.target === box) close(); };
+    if (this._modalClose) this._modalClose();
+    this._modalClose = close;
+    this.shadowRoot.appendChild(box);
+    if (focusEl) focusEl.focus();
+    return close;
+  }
+
+  // Home Assistant-styled confirmation dialog (replaces window.confirm). Resolves true on the
+  // confirm button, false on Cancel, Escape or a tap on the backdrop.
+  _confirmDialog({ title, body, list, confirmLabel = "OK", icon }) {
+    return new Promise((resolve) => {
+      const box = document.createElement("div");
+      box.className = "dlg-backdrop";
+      box.innerHTML = `<ha-card class="dlg" role="dialog" aria-modal="true" aria-label="${esc(title)}">
+        <div class="dlg-body"><h3>${esc(title)}</h3>${body ? `<p>${esc(body)}</p>` : ""}
+          ${list && list.length ? `<ul>${list.map((n) => `<li>${esc(n)}</li>`).join("")}</ul>` : ""}</div>
+        <div class="dlg-actions"><button class="btn" data-dlg-no>Cancel</button>
+          <button class="btn primary" data-dlg-yes>${icon ? `<ha-icon icon="${esc(icon)}"></ha-icon>` : ""}<span>${esc(confirmLabel)}</span></button></div>
+      </ha-card>`;
+      let result = false;
+      const close = this._openModal(box, box.querySelector("[data-dlg-yes]"), () => resolve(result));
+      box.querySelector("[data-dlg-no]").onclick = close;
+      box.querySelector("[data-dlg-yes]").onclick = () => { result = true; close(); };
+    });
+  }
+
   // A catch-up row's own detail dialog: the run's map (if it can still be read) plus the
   // rooms, area, duration and error that the plain from-to row doesn't have space for.
   async _catchupView(x) {
@@ -852,19 +921,25 @@ class TapoPlannerPanel extends HTMLElement {
       x.minutes != null ? `${x.minutes} min` : null,
       x.error ? `Error ${x.error}` : null].filter(Boolean);
     const box = document.createElement("div");
-    box.className = "lightbox";
-    box.innerHTML = `<div class="lb-wrap"><div class="lb-stage"><img alt="clean map"></div></div>
-      <div class="lb-info"><b>${esc(when)}</b>${details.length ? `<div>${esc(details.join(" · "))}</div>` : ""}</div>`;
-    box.onclick = (e) => { if (e.target === box) box.remove(); };
-    this.shadowRoot.appendChild(box);
+    box.className = "dlg-backdrop";
+    box.innerHTML = `<ha-card class="dlg wide" role="dialog" aria-modal="true" aria-label="Clean detail">
+      <div class="dlg-body"><h3>${esc(when)}</h3>
+        <div class="dlg-map"><div class="lb-wrap"><div class="lb-stage"><img alt="clean map"></div></div></div>
+        ${details.length ? `<ul class="dlg-details">${details.map((d) => `<li>${esc(d)}</li>`).join("")}</ul>` : ""}
+        <div class="dlg-err err" hidden></div></div>
+      <div class="dlg-actions"><button class="btn primary" data-dlg-close>Close</button></div>
+    </ha-card>`;
+    const closeBtn = box.querySelector("[data-dlg-close]");
+    closeBtn.onclick = this._openModal(box, closeBtn);
     const img = box.querySelector("img"), wrap = box.querySelector(".lb-wrap");
-    img.onload = () => this._fitRotatedPreview(wrap, box.querySelector(".lb-stage"), img);
+    img.onload = () => this._fitRotatedPreview(wrap, box.querySelector(".lb-stage"), img, Math.min(512, window.innerWidth - 90));
     try {
       const res = await this._hass.callWS({ type: "tapo_rv30/history/image", entity_id: this._robot, started: x.started });
       img.src = res.image;
     } catch (e) {
-      wrap.remove();
-      box.querySelector(".lb-info").insertAdjacentHTML("beforeend", `<div class="err">${esc((e && e.message) || "Map not available")}</div>`);
+      box.querySelector(".dlg-map").remove();
+      const er = box.querySelector(".dlg-err");
+      er.textContent = (e && e.message) || "Map not available"; er.hidden = false;
     }
   }
 
@@ -1164,9 +1239,14 @@ class TapoPlannerPanel extends HTMLElement {
     });
     const cb = pane.querySelector("[data-clean-sel]");
     if (cb) cb.onclick = async () => {
-      const rooms = [...this._cleanSel];
+      const rooms = [...this._cleanSel], mapId = this._selMapId;
       if (!rooms.length) return;
-      const ok = await this._call(DOMAIN, "clean_rooms", { rooms }, { entity_id: this._robot });
+      const go = await this._confirmDialog({
+        title: "Clean selected rooms?",
+        body: `The robot will start cleaning ${rooms.length === 1 ? "this room" : `these ${rooms.length} rooms`}:`,
+        list: rooms, confirmLabel: "Start cleaning", icon: "mdi:play" });
+      if (!go) return;
+      const ok = await this._call(DOMAIN, "clean_rooms", mapId ? { rooms, map_id: mapId } : { rooms }, { entity_id: this._robot });
       if (ok) { this._activeCleanRooms = new Set(rooms); this._cleanSel = new Set(); this._update(true); }
     };
     const cl = pane.querySelector("[data-clear-sel]");
@@ -1533,10 +1613,10 @@ class TapoPlannerPanel extends HTMLElement {
   // Fit an image rotated by this._mapRotation into its final on-screen box: `wrap` gets the
   // correct-aspect-ratio box (honouring a max size), `stage` is sized pre-rotation (swapped
   // for 90/270) and centred on it, exactly like the vacuum tab's own map view.
-  _fitRotatedPreview(wrap, stage, img) {
+  _fitRotatedPreview(wrap, stage, img, maxWpx) {
     if (!img.naturalWidth) return;
     const rot = this._mapRotation || 0, rotated = rot % 180 !== 0;
-    const maxW = window.innerWidth * 0.84, maxH = window.innerHeight * 0.7;
+    const maxW = maxWpx || window.innerWidth * 0.84, maxH = window.innerHeight * 0.7;
     const ratio = rotated ? img.naturalHeight / img.naturalWidth : img.naturalWidth / img.naturalHeight;
     const boxW = Math.min(maxW, maxH * ratio), boxH = boxW / ratio;
     wrap.style.width = `${boxW}px`; wrap.style.height = `${boxH}px`;
