@@ -857,7 +857,8 @@ class TapoPlannerPanel extends HTMLElement {
   // while it is open cleans it up. Returns close(); onClose runs once on any dismissal.
   _openModal(box, focusEl, onClose) {
     const opener = this.shadowRoot.activeElement;
-    const openerAttr = opener && [...opener.attributes].map((a) => a.name).find((n) => n.startsWith("data-"));
+    const openerAttr = opener && [...opener.attributes].find((a) => a.name.startsWith("data-"));
+    const openerSel = openerAttr && `[${openerAttr.name}="${CSS.escape(openerAttr.value)}"]`;
     let closed = false;
     const close = () => {
       if (closed) return;
@@ -865,7 +866,7 @@ class TapoPlannerPanel extends HTMLElement {
       document.removeEventListener("keydown", onKey, true);
       box.remove();
       if (this._modalClose === close) this._modalClose = null;
-      const back = opener && opener.isConnected ? opener : (openerAttr && this.shadowRoot.querySelector(`[${openerAttr}]`));
+      const back = opener && opener.isConnected ? opener : (openerSel && this.shadowRoot.querySelector(openerSel));
       if (back && back.focus) back.focus();
       if (onClose) onClose();
     };
