@@ -68,46 +68,60 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         port=DEFAULT_PORT,
         cache_dir=hass.config.path(".storage", "tapo_rv30"),
     ))
-    if client_cls is TapoVacuumClient:
-        client.expected_security = entry.data.get(CONF_SECURITY)
-        client.expected_mac = entry.data.get(CONF_MAC)
-    coordinator = TapoCoordinator(hass, client, entry)
-    await coordinator.async_config_entry_first_refresh()
-    if client_cls is TapoVacuumClient:
-        learned = learned_entry_data(entry.data, client.security, client.session_mac)
-        if learned is not None:
-            hass.config_entries.async_update_entry(entry, data=learned)
-            client.expected_mac = learned.get(CONF_MAC)
+    coordinator = None
+    try:
+        if client_cls is TapoVacuumClient:
+            client.expected_security = entry.data.get(CONF_SECURITY)
+            client.expected_mac = entry.data.get(CONF_MAC)
+        coordinator = TapoCoordinator(hass, client, entry)
+        await coordinator.async_config_entry_first_refresh()
+        if client_cls is TapoVacuumClient:
+            learned = learned_entry_data(entry.data, client.security, client.session_mac)
+            if learned is not None:
+                hass.config_entries.async_update_entry(entry, data=learned)
+                client.expected_mac = learned.get(CONF_MAC)
 
-    hass.data.setdefault(DOMAIN, {})[entry.entry_id] = coordinator
-    await async_resume_zone_restore(hass, coordinator)
-    # The smart cleaning planner: one instance per robot, wired to the coordinator.
-    coordinator.planner = TapoPlanner(hass, coordinator, entry)
-    coordinator.auto_empty_planner = TapoAutoEmptyPlanner(hass, coordinator, entry)
-    await coordinator.auto_empty_planner.async_load()
-    coordinator.auto_empty_planner.async_start()
-    entry.async_on_unload(coordinator.auto_empty_planner.async_stop)
-    async_setup_auto_empty_ws(hass)
-    await coordinator.planner.async_load()
-    async_setup_planner_ws(hass)
-    async_setup_map_edit_ws(hass)
-    async_setup_map_restore(hass)
-    async_setup_backup_ws(hass)
-    async_setup_history_ws(hass)
-    async_setup_log_ws(hass)
-    coordinator.planner.async_start()
-    entry.async_on_unload(coordinator.planner.async_stop)
-    # Sidebar page, unless this entry has turned it off (see the options flow).
-    from .const import OPT_SHOW_PANEL
-    from homeassistant.loader import async_get_integration
-    if entry.options.get(OPT_SHOW_PANEL, True):
-        integration = await async_get_integration(hass, DOMAIN)
-        await async_setup_panel(hass, integration.version or "0")
-    entry.async_on_unload(entry.add_update_listener(_async_options_updated))
-    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
-    async_setup_services(hass)
-    _refresh_voice(hass, async_setup_voice)
-    return True
+        hass.data.setdefault(DOMAIN, {})[entry.entry_id] = coordinator
+        await async_resume_zone_restore(hass, coordinator)
+        # The smart cleaning planner: one instance per robot, wired to the coordinator.
+        coordinator.planner = TapoPlanner(hass, coordinator, entry)
+        coordinator.auto_empty_planner = TapoAutoEmptyPlanner(hass, coordinator, entry)
+        await coordinator.auto_empty_planner.async_load()
+        coordinator.auto_empty_planner.async_start()
+        entry.async_on_unload(coordinator.auto_empty_planner.async_stop)
+        async_setup_auto_empty_ws(hass)
+        await coordinator.planner.async_load()
+        async_setup_planner_ws(hass)
+        async_setup_map_edit_ws(hass)
+        async_setup_map_restore(hass)
+        async_setup_backup_ws(hass)
+        async_setup_history_ws(hass)
+        async_setup_log_ws(hass)
+        coordinator.planner.async_start()
+        entry.async_on_unload(coordinator.planner.async_stop)
+        # Sidebar page, unless this entry has turned it off (see the options flow).
+        from .const import OPT_SHOW_PANEL
+        from homeassistant.loader import async_get_integration
+        if entry.options.get(OPT_SHOW_PANEL, True):
+            integration = await async_get_integration(hass, DOMAIN)
+            await async_setup_panel(hass, integration.version or "0")
+        entry.async_on_unload(entry.add_update_listener(_async_options_updated))
+        await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+        async_setup_services(hass)
+        _refresh_voice(hass, async_setup_voice)
+        return True
+    except BaseException:
+        # HA never calls async_unload_entry for an entry whose setup failed (e.g.
+        # ConfigEntryNotReady while the robot is offline), so release the client here
+        # or its connection pool / AES loop thread leaks on every retry.
+        if coordinator is not None and hass.data.get(DOMAIN, {}).get(entry.entry_id) is coordinator:
+            hass.data[DOMAIN].pop(entry.entry_id, None)
+        try:
+            # close() can wait up to 15 s on the client lock: keep it off the event loop.
+            await hass.async_add_executor_job(client.close)
+        except Exception:
+            _LOGGER.debug("Closing the client after a failed setup raised", exc_info=True)
+        raise
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
