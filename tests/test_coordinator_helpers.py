@@ -219,3 +219,14 @@ def test_get_status_with_retry_does_not_retry_non_connection_errors(monkeypatch)
         asyncio.run(coordinator._fetch_status())
 
     assert client.calls == 1
+
+
+def test_fold_coverage_credits_only_fully_cleaned_rooms(monkeypatch) -> None:
+    # A failed / interrupted run covered 2 of 5 rooms well and 3 only partly or just crossed
+    # them: only the 2 finished rooms reset their freshness.
+    monkeypatch.setattr(coordinator_module, "room_coverage", lambda *_a: {
+        1: (90, 100), 2: (80, 100), 3: (50, 100), 4: (30, 100), 5: (5, 100), 6: (0, 100)})
+    rooms = [{"id": i, "name": _b64name("") } for i in range(1, 7)]
+    out = TapoCoordinator._fold_coverage({"timestamp": 1000}, {"map_id": 7}, {}, b"", 7, rooms)
+    assert sorted(out) == ["7:1", "7:2"]
+    assert out["7:1"]["last_cleaned"] == 1000 and out["7:1"]["coverage"] == 90

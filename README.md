@@ -244,6 +244,10 @@ proper `%` sensor rather than an attribute only.
   percentage beside the room name, a percent and time axis, a green dot at each
   clean and a red dot when the room fell due. The integration keeps a per-room
   log of clean times for 8 days to draw it.
+- **Unreleased:** A room now counts as cleaned for the planner only when a run
+  covered at least 75 % of it (it used to be 20 %). A failed or interrupted run
+  no longer resets every room it touched: rooms it finished (e.g. 2 of 5) are
+  credited, the rest stay due.
 - **Unreleased:** The planner's **Upcoming** timeline includes today's cleaning
   window while it has not closed yet (it used to jump straight to the next
   window once today's had opened). Each window lists the rooms that fall due

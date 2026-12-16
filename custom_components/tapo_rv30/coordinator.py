@@ -71,6 +71,7 @@ _LOGGER = logging.getLogger(__name__)
 
 STATUS_RETRIES = 3          # attempts per poll before the entities go unavailable
 STATUS_RETRY_DELAY = 1.5    # seconds, doubled each retry
+ROOM_DONE_PCT = 75         # a room counts as cleaned (freshness reset) only when a run covered at least this much of it
 CLEAN_LOG_DAYS = 8          # how long each room's clean times are kept (the Rooms graph shows 4)
 
 
@@ -415,7 +416,7 @@ class TapoCoordinator(DataUpdateCoordinator):
             if total == 0 or done == 0:
                 continue
             pct = round(100 * done / total)
-            if pct < 20:            # the robot only crossed the room; not a clean
+            if pct < ROOM_DONE_PCT:     # crossed or only partly done (aborted / failed run): not a clean
                 continue
             key = f"{map_id}:{rid}"
             updates[key] = {"last_cleaned": ts, "coverage": pct, "name": names.get(rid, f"Room {rid}")}
