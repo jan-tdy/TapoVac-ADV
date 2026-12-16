@@ -119,6 +119,11 @@ rooms that fall due during it, with the time each one falls due (for example
 `Kitchen 15:25`); rooms due before the window opens are listed without a time.
 Today's window is left out once it has been skipped or has already run.
 
+A room counts as cleaned only when a run covered at least 75 % of it, measured
+from the robot's own path. A run that failed or was stopped partway therefore
+resets just the rooms it finished: with 2 of 5 rooms done, those 2 are
+credited and the other 3 stay due.
+
 The freshness history comes from a per-room log of clean times, kept for 8
 days in the integration's storage. Cleans recorded before the log existed are
 filled in from the runs the robot still lists, a few at a time, so the graph
