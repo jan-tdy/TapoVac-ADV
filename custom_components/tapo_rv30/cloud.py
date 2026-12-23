@@ -17,6 +17,7 @@ import json
 import logging
 import os
 import ssl
+import tempfile
 import uuid
 from typing import Any
 
@@ -242,6 +243,22 @@ def _connect(client, username: str, password: str, terminal_uuid: str,
     return cloud, thing
 
 
+def _write_atomic(path: str, data: bytes) -> None:
+    """Write through a temp file in the same folder, so a failure part way (full disk, power
+    cut) leaves any earlier good file instead of a truncated one. Blocking."""
+    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path) or ".", prefix=".", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(data)
+        os.replace(tmp, path)
+    except BaseException:
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+        raise
+
+
 def fetch_backups(client, username: str, password: str, terminal_uuid: str, folder: str,
                   local_reads: bool, code: str | None = None) -> dict:
     """Blocking: save every cloud map backup of this robot (plus, when the robot is idle,
@@ -266,10 +283,16 @@ def fetch_backups(client, username: str, password: str, terminal_uuid: str, fold
         try:
             data = cloud.download(b["mapUrl"])
             name = f"cloud_{map_id}_{ts}.bin"
-            with open(os.path.join(folder, name), "wb") as fh:
-                fh.write(data)
-            entry.update(file=name, size=len(data), md5=hashlib.md5(data).hexdigest())
-            entry["md5_matches"] = entry["md5"].lower() == str(b.get("mapMd5", "")).lower()
+            digest = hashlib.md5(data).hexdigest()
+            entry.update(size=len(data), md5=digest)
+            entry["md5_matches"] = digest.lower() == str(b.get("mapMd5", "")).lower()
+            if not entry["md5_matches"]:
+                # truncated/corrupt download: never store it under the real name, so it
+                # can't replace a good copy or be restored onto the robot by copy_map
+                raise CloudError(f"MD5 mismatch for map {map_id} backup {ts}: got {digest}, "
+                                 f"cloud says {b.get('mapMd5')}; not saved")
+            _write_atomic(os.path.join(folder, name), data)
+            entry["file"] = name
             try:
                 parsed = json.loads(data)
                 entry["keys"] = sorted(parsed) if isinstance(parsed, dict) else type(parsed).__name__
@@ -278,8 +301,7 @@ def fetch_backups(client, username: str, password: str, terminal_uuid: str, fold
             if b.get("snapshotUrl"):
                 snap = cloud.download(b["snapshotUrl"])
                 ext = "png" if snap[:4] == b"\x89PNG" else "jpg" if snap[:2] == b"\xff\xd8" else "bin"
-                with open(os.path.join(folder, f"cloud_{map_id}_{ts}_snapshot.{ext}"), "wb") as fh:
-                    fh.write(snap)
+                _write_atomic(os.path.join(folder, f"cloud_{map_id}_{ts}_snapshot.{ext}"), snap)
         except (CloudError, requests.RequestException, OSError, KeyError) as exc:
             entry["error"] = str(exc)
         out["backups"].append(entry)

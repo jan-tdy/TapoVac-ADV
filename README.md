@@ -218,6 +218,10 @@ proper `%` sensor rather than an attribute only.
   from updating. It now reads unknown and logs one warning with the raw value.
   The coordinator's newest-record selection no longer fails on a record with a
   null timestamp.
+- **Unreleased:** Fixed (#162): `fetch_cloud_map_backups` no longer saves a cloud map backup
+  whose MD5 does not match the cloud's `mapMd5` (it is reported as an `error` for that entry, so
+  it can't be restored later), and writes backup files through a temp file and `os.replace`, so a
+  failed download or full disk can't truncate an earlier good copy.
 - **Unreleased:** `tapo_rv30.clean_rooms` takes an optional `clean_order` field
   (clean the picked rooms in map order or not, for that run only) alongside the
   existing `fan_speed` / `water` / `passes`. A new experimental
