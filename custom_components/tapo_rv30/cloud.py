@@ -17,6 +17,7 @@ import json
 import logging
 import os
 import ssl
+import tempfile
 import uuid
 from typing import Any
 
@@ -245,9 +246,9 @@ def _connect(client, username: str, password: str, terminal_uuid: str,
 def _write_atomic(path: str, data: bytes) -> None:
     """Write through a temp file in the same folder, so a failure part way (full disk, power
     cut) leaves any earlier good file instead of a truncated one. Blocking."""
-    tmp = f"{path}.tmp"
+    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path) or ".", prefix=".", suffix=".tmp")
     try:
-        with open(tmp, "wb") as fh:
+        with os.fdopen(fd, "wb") as fh:
             fh.write(data)
         os.replace(tmp, path)
     except BaseException:
