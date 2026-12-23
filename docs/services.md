@@ -288,6 +288,8 @@ mapping (useful on multi-floor setups).
 
 Refreshes the list of cloud map backups available to restore from.
 
+A download whose MD5 does not match the cloud's checksum is not saved; it is listed with an `error` instead. Files are written atomically, so an earlier good copy is never truncated.
+
 | Field | Required | Description |
 | --- | --- | --- |
 | `verification_code` | no | Tapo account 2FA code, if required. |
