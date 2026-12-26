@@ -362,6 +362,7 @@ class TapoPlannerPanel extends HTMLElement {
     this._recordsFor = null;
     this._open = null;      // room key whose sensor editor is open
     this._planRev = 0;      // re-render counter for planner updates
+    this._winDraft = {}; // half-filled cleaning windows: { kind: { index: [start, end] } }
     this._planDirty = false; // an input is being edited: skip the live re-render
     this._autoEmptyUnsub = null; this._autoEmptyFor = null; this._autoEmpty = null;
   }
@@ -521,7 +522,7 @@ class TapoPlannerPanel extends HTMLElement {
   async _ensurePlanSub() {
     if (this._for === this._robot || this._pending || !this._robot) return;
     this._dropSub();
-    this._for = this._robot; this._pending = true; this._plan = null; this._planErr = null;
+    this._for = this._robot; this._pending = true; this._plan = null; this._planErr = null; this._winDraft = {};
     try {
       this._unsub = await this._hass.connection.subscribeMessage((view) => {
         this._plan = view;
@@ -2677,7 +2678,7 @@ class TapoPlannerPanel extends HTMLElement {
   _windowRows(kind, label, hint, spec) {
     const pairs = !spec ? [] : Array.isArray(spec[0]) ? spec : [spec];
     const row = (n) => {
-      const p = pairs[n] || ["", ""];
+      const p = (this._winDraft[kind] && this._winDraft[kind][n]) || pairs[n] || ["", ""];
       return `<div class="ctl"><input type="time" data-win="${kind}" data-w="${n}" data-i="0" value="${esc(p[0])}"> to <input type="time" data-win="${kind}" data-w="${n}" data-i="1" value="${esc(p[1])}"></div>`;
     };
     return `<div class="row">
@@ -2857,12 +2858,17 @@ class TapoPlannerPanel extends HTMLElement {
       const kind = i.dataset.win, spec = c.windows[kind];
       const slots = !spec ? [] : Array.isArray(spec[0]) ? spec.map((p) => [...p]) : [[...spec]];
       const n = Number(i.dataset.w);
-      slots[n] = slots[n] || ["", ""];
+      const drafts = this._winDraft[kind] = this._winDraft[kind] || {};
+      slots[n] = drafts[n] ? [...drafts[n]] : (slots[n] || ["", ""]);
       slots[n][Number(i.dataset.i)] = i.value;
+      // Half-filled window: keep what was typed locally and wait for the other time. Saving now
+      // would drop the slot server-side and the re-render would wipe the input (and jump the page).
+      if (!!slots[n][0] !== !!slots[n][1]) { drafts[n] = slots[n]; return; }
+      drafts[n] = slots[n]; // kept until the server accepts it, so a rejected pair can be corrected
       const full = slots.filter((p) => p[0] && p[1]);
-      if (!full.length) return;
+      if (!full.length) { delete drafts[n]; return; }
       this._planDirty = false;
-      this._set({ windows: { [kind]: full.length === 1 ? full[0] : full } });
+      this._set({ windows: { [kind]: full.length === 1 ? full[0] : full } }).then((res) => { if (res) delete drafts[n]; });
     });
     q("[data-ret]").forEach((b) => b.onclick = () => this._set({ on_return: b.dataset.ret }));
     q("[data-runs]").forEach((s) => s.onchange = () => { this._planDirty = false; this._set({ runs_per_window: s.value }); });
