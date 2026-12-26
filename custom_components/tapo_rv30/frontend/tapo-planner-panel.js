@@ -522,7 +522,7 @@ class TapoPlannerPanel extends HTMLElement {
   async _ensurePlanSub() {
     if (this._for === this._robot || this._pending || !this._robot) return;
     this._dropSub();
-    this._for = this._robot; this._pending = true; this._plan = null; this._planErr = null;
+    this._for = this._robot; this._pending = true; this._plan = null; this._planErr = null; this._winDraft = {};
     try {
       this._unsub = await this._hass.connection.subscribeMessage((view) => {
         this._plan = view;
