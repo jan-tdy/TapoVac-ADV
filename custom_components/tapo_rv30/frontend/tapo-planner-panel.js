@@ -2864,11 +2864,11 @@ class TapoPlannerPanel extends HTMLElement {
       // Half-filled window: keep what was typed locally and wait for the other time. Saving now
       // would drop the slot server-side and the re-render would wipe the input (and jump the page).
       if (!!slots[n][0] !== !!slots[n][1]) { drafts[n] = slots[n]; return; }
-      delete drafts[n];
+      drafts[n] = slots[n]; // kept until the server accepts it, so a rejected pair can be corrected
       const full = slots.filter((p) => p[0] && p[1]);
-      if (!full.length) return;
+      if (!full.length) { delete drafts[n]; return; }
       this._planDirty = false;
-      this._set({ windows: { [kind]: full.length === 1 ? full[0] : full } });
+      this._set({ windows: { [kind]: full.length === 1 ? full[0] : full } }).then((res) => { if (res) delete drafts[n]; });
     });
     q("[data-ret]").forEach((b) => b.onclick = () => this._set({ on_return: b.dataset.ret }));
     q("[data-runs]").forEach((s) => s.onchange = () => { this._planDirty = false; this._set({ runs_per_window: s.value }); });

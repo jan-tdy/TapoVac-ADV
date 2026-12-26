@@ -23,7 +23,7 @@ const Panel = new Function(src + "; return TapoPlannerPanel;")();
 const p = Object.create(Panel.prototype);
 p._winDraft = {}; p._planDirty = false;
 const sets = [];
-p._set = (c) => sets.push(c);
+p._set = (c) => { sets.push(c); return Promise.resolve({}); };
 p._update = () => {};
 const cfg = { windows: { weekdays: ["09:00", "17:00"], weekends: ["10:00", "16:00"] }, rooms: {}, occupancy_sources: {}, notify: {} };
 const inputs = [];
@@ -35,7 +35,7 @@ const out = {};
 s2.value = "19:00"; s2.onchange(); out.afterStart = sets.length;
 out.rendered = p._rows ? null : p._windowRows("weekdays", "L", "h", cfg.windows.weekdays).includes('value="19:00"');
 e2.value = "21:00"; e2.onchange(); out.afterEnd = JSON.stringify(sets);
-console.log(JSON.stringify(out));
+setTimeout(() => console.log(JSON.stringify(out)), 0);
 """
 
 
