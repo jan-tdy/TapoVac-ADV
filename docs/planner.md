@@ -96,7 +96,7 @@ Which events actually notify is its own switch per event:
 - **A run starts** (on by default).
 - **A due set keeps waiting** - at most every 30 minutes, e.g. because
   someone is home.
-- **A run finishes** - the robot docks after a planner-started clean.
+- **A run finishes** - the robot has sat in standby, charged or sleeping for 3 minutes after a planner-started clean. Docking in the middle of a run (recharging, emptying the bin, washing the mop) does not end it, and the planner treats the robot as busy until it does.
 - **A run fails to start** - the robot refused the start or could not be
   reached.
 

@@ -56,6 +56,9 @@ VACUUM_STATES = {
 DOCKED_CODES = {c for c, s in VACUUM_STATES.items() if s == "docked"}
 CLEANING_CODES = {c for c, s in VACUUM_STATES.items() if s == "cleaning"}
 PAUSED_CODES   = {c for c, s in VACUUM_STATES.items() if s == "paused"}
+# At-rest statuses (standby, charge done, sleep): the robot is not mid-run. Charging, emptying
+# dust and washing the mop also occur in the middle of a run the robot resumes afterwards.
+RUN_END_CODES = {0, 6, 8}
 
 STATUS_LABELS = {
     0: "Standby", 1: "Cleaning", 2: "Mapping", 3: "Remote Control",

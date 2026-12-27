@@ -693,3 +693,26 @@ def validate_changes(changes: dict, current: dict) -> dict:
                 rooms[room_key] = merged
             out[key] = rooms
     return out
+
+
+RUN_END_GRACE = 180   # seconds an at-rest status must hold before a run counts as finished
+RUN_MAX_AGE = 8 * 3600  # a run still open after this long is dropped
+
+
+def run_verdict(run: dict, code: int | None, now: float) -> str | None:
+    """Whether a followed planner run is "finished", "stale" or still going (None).
+
+    Docking (charging, emptying dust, washing the mop) also happens mid-run, and the robot
+    resumes afterwards, so only an at-rest status (standby / charge done / sleep) that holds
+    for RUN_END_GRACE seconds ends a run. Tracks that hold in run["rest_since"].
+    """
+    from .const import RUN_END_CODES
+    if code in RUN_END_CODES and now - run["started"] > 120:
+        run.setdefault("rest_since", now)
+    else:
+        run.pop("rest_since", None)
+    if "rest_since" in run and now - run["rest_since"] >= RUN_END_GRACE:
+        return "finished"
+    if now - run["started"] > RUN_MAX_AGE:
+        return "stale"
+    return None
