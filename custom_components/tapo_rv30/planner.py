@@ -414,7 +414,10 @@ class TapoPlanner:
         if self.coordinator.data is None or self.coordinator.map_id is None:
             return
         snap = self.snapshot(presence_triggered=reason == "house")
+        had_run = self._run is not None
         await self._follow_run(snap)
+        if had_run and self._run is None:  # run just closed: it must no longer count as busy
+            snap = self.snapshot(presence_triggered=reason == "house")
         d = decide(snap, self.config)
         self._track_people_wait(snap, d)
         if d.action != "clean" and self._pending_since is not None:
