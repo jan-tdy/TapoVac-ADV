@@ -57,6 +57,7 @@ from .planlogic import (
     Snapshot,
     away_override_due,
     busy_state,
+    run_verdict,
     compatible_group,
     decide,
     freshness_history,
@@ -384,7 +385,9 @@ class TapoPlanner:
             gap = int(self.config.get("min_run_gap_minutes", 120)) * 60
             ran = None if (self.last_run_ts is None or now_ts - self.last_run_ts >= gap) else active_window_key(now, self.config)
         return Snapshot(
-            now=now, robot_docked=code in DOCKED_CODES, robot_busy=self.coordinator.busy,
+            now=now, robot_docked=code in DOCKED_CODES,
+            # an open run counts as busy: mid-run docks (recharge, mop wash, emptying) are not the end
+            robot_busy=self.coordinator.busy or ("cleaning" if self._run else None),
             robot_error=(data.get("error_codes") or [0])[0] not in (0, None),
             battery=data.get("battery"), dnd=self.coordinator.settings.get("dnd"),
             people_home=self.house_occupied() if self.config["require_away"] else [],
@@ -411,7 +414,10 @@ class TapoPlanner:
         if self.coordinator.data is None or self.coordinator.map_id is None:
             return
         snap = self.snapshot(presence_triggered=reason == "house")
+        had_run = self._run is not None
         await self._follow_run(snap)
+        if had_run and self._run is None:  # run just closed: it must no longer count as busy
+            snap = self.snapshot(presence_triggered=reason == "house")
         d = decide(snap, self.config)
         self._track_people_wait(snap, d)
         if d.action != "clean" and self._pending_since is not None:
@@ -595,7 +601,8 @@ class TapoPlanner:
         if not run:
             return
         code = (self.coordinator.data or {}).get("status_code")
-        if code in DOCKED_CODES and time.time() - run["started"] > 120:
+        verdict = run_verdict(run, code, time.time())
+        if verdict == "finished":
             if not run["docked"]:
                 self._log("done", f"Finished cleaning {self._and(run['names'])}.")
                 self._save()
@@ -603,6 +610,11 @@ class TapoPlanner:
                     self._notify(f"{self.coordinator.device_name}: finished cleaning "
                                  f"{self._and(run['names'])}.")
             self._run = None
+            return
+        if verdict == "stale":
+            self._log("done", f"Stopped following the run of {self._and(run['names'])}.")
+            self._run = None
+            self._save()
             return
         if run["docked"] or run.get("override") or self.config.get("on_return") != "finish_room" \
                 or not self.config.get("require_away"):
