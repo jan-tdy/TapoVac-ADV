@@ -78,6 +78,9 @@ CLEAN_LOG_DAYS = 8          # how long each room's clean times are kept (the Roo
 # ---------------------------------------------------------------------------
 # Coordinator
 # ---------------------------------------------------------------------------
+MAX_RECORD_ATTEMPTS = 10
+
+
 class TapoCoordinator(DataUpdateCoordinator):
     """Polls the vacuum for status, keeps the map image and settings current."""
 
@@ -115,6 +118,7 @@ class TapoCoordinator(DataUpdateCoordinator):
         self._processed_records: set[int] = set()          # record timestamps already folded in
         self.last_clean_info: dict = {}
         self._record_rendered_ts: int | None = None
+        self._record_attempts: dict[int, int] = {}         # failed/deferred fold attempts per record
         self._history: cleanhistory.CleanHistory | None = None   # kept clean maps, see history()
         self._history_pruned_at = 0.0
         self._history_png: OrderedDict[int, bytes] = OrderedDict()   # the last few runs drawn
@@ -457,10 +461,13 @@ class TapoCoordinator(DataUpdateCoordinator):
         for rec in todo:
             rts = int(rec.get("timestamp") or 0)
             already = rts in self._processed_records
+            folded = already
             try:
                 detail = await self.hass.async_add_executor_job(
                     self.client.get_clean_record_detail, rec.get("record_index", 0))
-                if not already:
+                if not already and self._live_map is not None and self._live_pixels is not None \
+                        and detail.get("map_id") == self.map_id:
+                    folded = True
                     updates = await self.hass.async_add_executor_job(
                         self._fold_coverage, rec, detail, self._live_map, self._live_pixels,
                         self.map_id, list(self.rooms))
@@ -486,6 +493,15 @@ class TapoCoordinator(DataUpdateCoordinator):
                 if rts == ts:
                     self._record_rendered_ts = ts     # do not retry every poll on a bad record
             if not already:
+                if not folded:
+                    # Fetch failed or no matching live map yet: retry on the next poll, but give
+                    # up after a few tries so a corrupt/other-floor record cannot block forever.
+                    self._record_attempts[rts] = self._record_attempts.get(rts, 0) + 1
+                    if self._record_attempts[rts] < MAX_RECORD_ATTEMPTS:
+                        continue
+                    _LOGGER.warning("Clean record %s could not be folded into room freshness after %d tries",
+                                    rec.get("record_index"), MAX_RECORD_ATTEMPTS)
+                self._record_attempts.pop(rts, None)
                 self._processed_records.add(rts)
                 changed = True
         if changed and self._freshness_store is not None:
