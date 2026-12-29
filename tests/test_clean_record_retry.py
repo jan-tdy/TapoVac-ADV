@@ -94,3 +94,17 @@ def test_record_that_grew_after_first_fold_is_folded_again(monkeypatch):
     c.settings["records"]["record_list"][0].update(clean_area=34, clean_time=61)
     _poll(c)
     assert c.rooms_last_cleaned["7:1"]["last_cleaned"] == TS
+
+
+def test_failing_refold_is_tried_once_per_change(monkeypatch):
+    _patch(monkeypatch)
+    c = _coordinator(_Client())
+    c.settings["records"]["record_list"][0].update(clean_area=5, clean_time=10)
+    _poll(c)
+    assert TS in c._processed_records
+    c.client.fail_times = 10**6
+    c.settings["records"]["record_list"][0].update(clean_area=34, clean_time=61)
+    before = c.client.calls
+    for _ in range(5):
+        _poll(c)
+    assert c.client.calls - before == 1

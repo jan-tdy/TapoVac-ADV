@@ -604,7 +604,14 @@ class TapoPlanner:
         errors = (self.coordinator.data or {}).get("error_codes") or [0]
         verdict = run_verdict(run, code, time.time(), error=errors[0] not in (0, None))
         if verdict == "finished":
-            if not run["docked"]:
+            if run.get("errored"):
+                # an error cut the run short: the requested rooms are not confirmed cleaned
+                self._log("error", f"The robot stopped with an error while cleaning {self._and(run['names'])}.")
+                self._save()
+                if merged_notify(self.config)["events"].get("error"):
+                    self._notify(f"{self.coordinator.device_name}: stopped with an error while cleaning "
+                                 f"{self._and(run['names'])}.")
+            elif not run["docked"]:
                 self._log("done", f"Finished cleaning {self._and(run['names'])}.")
                 self._save()
                 if merged_notify(self.config)["events"].get("done"):

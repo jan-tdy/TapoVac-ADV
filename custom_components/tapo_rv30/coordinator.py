@@ -475,6 +475,8 @@ class TapoCoordinator(DataUpdateCoordinator):
         for rec in todo:
             rts = int(rec.get("timestamp") or 0)
             already = rts in self._processed_records and rts not in refold
+            if rts in refold:
+                self._record_sigs[rts] = _record_sig(rec)   # one refold try per change: no retry loop
             folded = already
             try:
                 detail = await self.hass.async_add_executor_job(
