@@ -601,7 +601,8 @@ class TapoPlanner:
         if not run:
             return
         code = (self.coordinator.data or {}).get("status_code")
-        verdict = run_verdict(run, code, time.time())
+        errors = (self.coordinator.data or {}).get("error_codes") or [0]
+        verdict = run_verdict(run, code, time.time(), error=errors[0] not in (0, None))
         if verdict == "finished":
             if not run["docked"]:
                 self._log("done", f"Finished cleaning {self._and(run['names'])}.")

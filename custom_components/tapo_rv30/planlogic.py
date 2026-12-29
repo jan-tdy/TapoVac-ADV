@@ -699,15 +699,22 @@ RUN_END_GRACE = 180   # seconds an at-rest status must hold before a run counts 
 RUN_MAX_AGE = 8 * 3600  # a run still open after this long is dropped
 
 
-def run_verdict(run: dict, code: int | None, now: float) -> str | None:
+def run_verdict(run: dict, code: int | None, now: float, error: bool = False) -> str | None:
     """Whether a followed planner run is "finished", "stale" or still going (None).
 
     Docking (charging, emptying dust, washing the mop) also happens mid-run, and the robot
     resumes afterwards, so only an at-rest status (standby / charge done / sleep) that holds
     for RUN_END_GRACE seconds ends a run. Tracks that hold in run["rest_since"].
+
+    A robot error (e.g. empty clean-water tank) ends the run for good: once the robot is back
+    on its dock the run will not resume, so any docked status (charging, drying the mop, ...)
+    then counts as at rest - otherwise the run would stay "busy" until RUN_MAX_AGE.
     """
-    from .const import RUN_END_CODES
-    if code in RUN_END_CODES and now - run["started"] > 120:
+    from .const import DOCKED_CODES, RUN_END_CODES
+    if error:
+        run["errored"] = True
+    rest_codes = RUN_END_CODES | DOCKED_CODES if run.get("errored") else RUN_END_CODES
+    if code in rest_codes and now - run["started"] > 120:
         run.setdefault("rest_since", now)
     else:
         run.pop("rest_since", None)
