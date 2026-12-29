@@ -218,6 +218,7 @@ proper `%` sensor rather than an attribute only.
   from updating. It now reads unknown and logs one warning with the raw value.
   The coordinator's newest-record selection no longer fails on a record with a
   null timestamp.
+- **Unreleased:** Fixed (#177): after a run was interrupted by a robot error (for example an empty clean-water tank during the mop wash), the planner stayed on "The robot is busy" for hours while the robot sat charging, and rooms the run had already cleaned stayed due. A run that hit an error now closes as soon as the robot is back on its dock, and a clean record that grows after it was first read (mid-run docks list it early) is folded into the per-room freshness again once the run adds to it.
 - **Unreleased:** Fixed (#173): the planner no longer treats a mid-run dock (recharge, emptying dust, washing the mop) as the end of the run. A run now ends only after the robot has sat in standby, charged or sleeping for 3 minutes, and the planner counts the robot as busy until then, so it neither logs a false "Finished cleaning" nor sends a second `clean_rooms` over the interrupted job.
 - **Unreleased:** Fixed (#170): typing a start or end time into the planner's second cleaning window no longer clears the field and jumps the page to the top; the half-filled window is kept until both times are set, then saved.
 - **Unreleased:** Fixed (#162): `fetch_cloud_map_backups` no longer saves a cloud map backup

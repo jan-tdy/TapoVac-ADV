@@ -39,3 +39,17 @@ def test_just_started_run_is_not_finished():
 
 def test_stale_run_is_dropped():
     assert run_verdict(_run(ago=RUN_MAX_AGE + 1), 5, NOW) == "stale"
+
+
+def test_error_run_ends_once_docked_even_while_charging():
+    """Issue #177: after an error (empty water tank) the robot sits charging and never resumes."""
+    run = _run()
+    assert run_verdict(run, 16, NOW, error=True) is None          # drying mop, error just raised
+    assert run_verdict(run, 5, NOW + 60) is None                  # error cleared, charging
+    assert run_verdict(run, 5, NOW + RUN_END_GRACE + 60) == "finished"
+
+
+def test_charging_without_an_error_still_keeps_the_run_open():
+    run = _run()
+    assert run_verdict(run, 5, NOW) is None
+    assert run_verdict(run, 5, NOW + 3600) is None

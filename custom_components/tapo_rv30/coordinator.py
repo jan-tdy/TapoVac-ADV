@@ -81,6 +81,11 @@ CLEAN_LOG_DAYS = 8          # how long each room's clean times are kept (the Roo
 MAX_RECORD_ATTEMPTS = 10
 
 
+def _record_sig(rec: dict) -> tuple:
+    """What a clean record looked like when folded; changes while its run is still adding to it."""
+    return (rec.get("clean_area"), rec.get("clean_time"))
+
+
 class TapoCoordinator(DataUpdateCoordinator):
     """Polls the vacuum for status, keeps the map image and settings current."""
 
@@ -105,6 +110,7 @@ class TapoCoordinator(DataUpdateCoordinator):
         self.last_clean_hash: str = "0"
         self._live_map: dict | None = None                 # current map (header + pixels) for coverage maths
         self._live_pixels: bytes | None = None
+        self._record_sigs: dict[int, tuple] = {}           # record ts -> (area, minutes) as last folded
         self.rooms_last_cleaned: dict[str, dict] = {}      # "map_id:room_id" -> {last_cleaned, coverage, name}
         self.rooms_clean_log: dict[str, list[int]] = {}    # "map_id:room_id" -> clean times, last CLEAN_LOG_DAYS
         self._freshness_store = Store(hass, 1, f"{DOMAIN}.{entry.entry_id}.rooms") if entry else None
@@ -449,7 +455,15 @@ class TapoCoordinator(DataUpdateCoordinator):
             return
         newest = max(recs, key=lambda r: r.get("timestamp") or 0)
         ts = newest.get("timestamp") or 0
-        pending = sorted((r for r in recs if int(r.get("timestamp") or 0) not in self._processed_records),
+        # A record grows while its run is going (mid-run docks list it early), so one folded
+        # before the run ended would keep its partial coverage: fold again when it changed.
+        newest_two = {int(r.get("timestamp") or 0) for r in sorted(recs, key=lambda r: r.get("timestamp") or 0)[-2:]}
+        refold = {int(r.get("timestamp") or 0) for r in recs
+                  if int(r.get("timestamp") or 0) in self._processed_records
+                  and self._record_sigs.get(int(r.get("timestamp") or 0)) != _record_sig(r)
+                  and (int(r.get("timestamp") or 0) in self._record_sigs or int(r.get("timestamp") or 0) in newest_two)}
+        pending = sorted((r for r in recs if int(r.get("timestamp") or 0) not in self._processed_records
+                          or int(r.get("timestamp") or 0) in refold),
                          key=lambda r: r.get("timestamp") or 0)
         if ts == self._record_rendered_ts and not pending:
             return
@@ -460,7 +474,9 @@ class TapoCoordinator(DataUpdateCoordinator):
             todo = todo + [newest]      # already folded in (e.g. after a restart): just redraw it
         for rec in todo:
             rts = int(rec.get("timestamp") or 0)
-            already = rts in self._processed_records
+            already = rts in self._processed_records and rts not in refold
+            if rts in refold:
+                self._record_sigs[rts] = _record_sig(rec)   # one refold try per change: no retry loop
             folded = already
             try:
                 detail = await self.hass.async_add_executor_job(
@@ -468,6 +484,7 @@ class TapoCoordinator(DataUpdateCoordinator):
                 if not already and self._live_map is not None and self._live_pixels is not None \
                         and detail.get("map_id") == self.map_id:
                     folded = True
+                    self._record_sigs[rts] = _record_sig(rec)
                     updates = await self.hass.async_add_executor_job(
                         self._fold_coverage, rec, detail, self._live_map, self._live_pixels,
                         self.map_id, list(self.rooms))
