@@ -68,6 +68,7 @@ from .planlogic import (
     next_window_start,
     room_score,
     room_status,
+    room_min_coverage,
     room_target,
     sensors_in_use,
     simulate_windows,
@@ -741,6 +742,11 @@ class TapoPlanner:
             **self.coordinator._event_base(),
             "kind": kind, "rooms": list(d.names) if d else extra.get("names", []), **extra})
 
+    def _last_run_view(self, key: str) -> dict | None:
+        """The room's newest run coverage ({ts, coverage, passed}), passed or not."""
+        lr = self.coordinator.rooms_last_run.get(key)
+        return {"ts": lr.get("ts"), "coverage": lr.get("coverage"), "passed": lr.get("passed")} if lr else None
+
     def _build_view(self, snap: Snapshot, d: Decision) -> dict:
         now_ts = snap.now.timestamp()
         room_areas, by_area = self.room_areas(), self._sensors_by_area()
@@ -774,6 +780,8 @@ class TapoPlanner:
                 "preferred_time": rc.get("preferred_time"),
                 "suction": rc.get("suction"), "water": rc.get("water"),
                 "preferred_tolerance": int(rc.get("preferred_tolerance_minutes", DEFAULT_PREFERRED_TOLERANCE)),
+                "min_coverage": room_min_coverage(self.config, r.key),
+                "last_run": self._last_run_view(r.key),
             })
         status = d.status
         if self.config.get("preview") and self.preview_names and d.action == "clean":

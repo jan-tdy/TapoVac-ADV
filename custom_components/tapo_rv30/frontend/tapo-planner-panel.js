@@ -1673,7 +1673,7 @@ class TapoPlannerPanel extends HTMLElement {
       const cls = d == null ? "bad" : d > 7 ? "warn" : "";
       return `<div class="bar-row ${cls}"><span>${esc(g.name)}</span><div class="track"><div style="width:${cov}%"></div></div><span class="r">${esc(ago(f.last_cleaned))}</span></div>
         <div class="actions" style="justify-content:flex-start;margin:-2px 0 6px"><button class="btn" data-room="${esc(g.name)}"><ha-icon icon="mdi:play"></ha-icon>Clean ${esc(g.name)}</button>
-        <span class="sub" style="align-self:center">${f.coverage != null ? `${f.coverage}% covered last time` : "not cleaned since the map was made"}${g.suction ? ` · ${FAN[g.suction - 1]}` : ""}${g.passes ? ` · ${g.passes}x` : ""}</span></div>`;
+        <span class="sub" style="align-self:center">${f.last_run_coverage != null ? `last run covered ${f.last_run_coverage}%${f.last_run_passed ? "" : ` (needs ${f.min_coverage}%, not counted as cleaned)`}` : f.coverage != null ? `${f.coverage}% covered last time` : "not cleaned since the map was made"}${g.suction ? ` · ${FAN[g.suction - 1]}` : ""}${g.passes ? ` · ${g.passes}x` : ""}</span></div>`;
     }).join("");
     pane.innerHTML = `<ha-card><div class="card"><h3><span>Rooms and freshness</span></h3>${rows || `<div class="empty">No rooms on the current map.</div>`}</div></ha-card>`;
     pane.querySelectorAll("[data-room]").forEach((b) => b.onclick = () => this._call(DOMAIN, "clean_rooms", { rooms: [b.dataset.room] }, { entity_id: this._robot }));
@@ -2621,9 +2621,11 @@ class TapoPlannerPanel extends HTMLElement {
         </div>
         ${this._spark(r)}
         <div class="bot">
-          <span class="sub">${esc(areas)} · ${listen}${inuse}${r.preferred_time ? ` · prefers ${esc(r.preferred_time)} ±${r.preferred_tolerance} min` : ""}</span>
+          <span class="sub">${esc(areas)} · ${listen}${inuse}${r.last_run ? ` · last run covered ${r.last_run.coverage} %${r.last_run.passed ? "" : ` (below ${r.min_coverage} %, not counted)`}` : ""}${r.preferred_time ? ` · prefers ${esc(r.preferred_time)} ±${r.preferred_tolerance} min` : ""}</span>
           <span class="lv" title="Suction for this room's runs. The robot uses one level per run, so rooms with different levels are cleaned in separate runs.">Suction
             <select data-suction="${esc(r.key)}"><option value="">robot’s own</option>${(v.suction_choices || []).map((n) => `<option value="${n}" ${n === r.suction ? "selected" : ""}>${n[0].toUpperCase() + n.slice(1)}</option>`).join("")}</select></span>
+          <span class="lv" title="A run must cover at least this much of the room (measured from the robot's path) to count as cleaning it. Lower it for rooms with areas the robot cannot reach.">Needs
+            <select data-mincov="${esc(r.key)}">${[...new Set([50, 60, 70, 75, 80, 90, 100, r.min_coverage])].sort((a, b) => a - b).map((n) => `<option value="${n}" ${n === r.min_coverage ? "selected" : ""}>${n} %</option>`).join("")}</select></span>
           <span class="lv" title="${v.mop_attached ? "Mop water for this room's runs" : "Used only while a mop is attached"}">Water
             <select data-water="${esc(r.key)}" ${v.mop_attached ? "" : "disabled"}><option value="">robot’s own</option>${(v.water_choices || []).map((n) => `<option value="${n}" ${n === r.water ? "selected" : ""}>${n[0].toUpperCase() + n.slice(1)}</option>`).join("")}</select></span>
           <button class="minibtn" data-open="${esc(r.key)}">${this._open === r.key ? "Done" : "Sensors"}</button>
@@ -2929,6 +2931,7 @@ class TapoPlannerPanel extends HTMLElement {
     q("[data-pref]").forEach((i) => i.onchange = () => { this._planDirty = false; this._set({ rooms: { [i.dataset.pref]: { preferred_time: i.value || null } } }); });
     q("[data-pref-tol]").forEach((s) => s.onchange = () => { this._planDirty = false; this._set({ rooms: { [s.dataset.prefTol]: { preferred_tolerance_minutes: Number(s.value) } } }); });
     q("[data-suction]").forEach((s) => s.onchange = () => { this._planDirty = false; this._set({ rooms: { [s.dataset.suction]: { suction: s.value || null } } }); });
+    q("[data-mincov]").forEach((s) => s.onchange = () => { this._planDirty = false; this._set({ rooms: { [s.dataset.mincov]: { min_coverage: Number(s.value) } } }); });
     q("[data-water]").forEach((s) => s.onchange = () => { this._planDirty = false; this._set({ rooms: { [s.dataset.water]: { water: s.value || null } } }); });
     q("[data-ignore]").forEach((b) => b.onclick = () => {
       const r = v.rooms.find((x) => x.key === b.dataset.ignore);

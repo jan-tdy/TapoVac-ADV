@@ -29,6 +29,7 @@ from custom_components.tapo_rv30.planlogic import (
     freshness_history,
     freshness_marks,
     compatible_group,
+    room_min_coverage,
     validate_changes,
     window_key,
 )
@@ -475,3 +476,17 @@ def test_validate_suction_and_water():
     for bad in ({"suction": "loud"}, {"water": "lots"}):
         with pytest.raises(PlannerError):
             validate_changes({"rooms": {"1:2": bad}}, cur)
+
+
+def test_room_min_coverage_setting():
+    cfg = merged_config(None)
+    assert room_min_coverage(cfg, "1:2") == 75
+    out = validate_changes({"rooms": {"1:2": {"min_coverage": "60"}}}, cfg)
+    cfg = merged_config({**cfg, **out})
+    assert room_min_coverage(cfg, "1:2") == 60 and room_min_coverage(cfg, "1:3") == 75
+    for bad in (0, 101, "abc"):
+        with pytest.raises(PlannerError):
+            validate_changes({"rooms": {"1:2": {"min_coverage": bad}}}, cfg)
+    # empty resets to the default
+    cfg = merged_config({**cfg, **validate_changes({"rooms": {"1:2": {"min_coverage": None}}}, cfg)})
+    assert room_min_coverage(cfg, "1:2") == 75

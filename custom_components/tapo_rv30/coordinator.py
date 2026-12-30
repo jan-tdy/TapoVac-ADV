@@ -64,6 +64,7 @@ from .mapdata import (
 )
 from .maprender import (_draw_furniture, _draw_vacuum, _grid_px, _png, _px_transform, dock_marker_offset_px,
                         draw_clean_path, path_pixels, render_map, render_record, vacuum_position_grid)
+from .planlogic import DEFAULT_MIN_COVERAGE, room_min_coverage
 from .setup_apply import robot_key
 from .tpap import AuthError, TapoVacuumClient, WrongDevice
 
@@ -71,7 +72,7 @@ _LOGGER = logging.getLogger(__name__)
 
 STATUS_RETRIES = 3          # attempts per poll before the entities go unavailable
 STATUS_RETRY_DELAY = 1.5    # seconds, doubled each retry
-ROOM_DONE_PCT = 75         # a room counts as cleaned (freshness reset) only when a run covered at least this much of it
+ROOM_DONE_PCT = DEFAULT_MIN_COVERAGE   # a room counts as cleaned (freshness reset) only when a run covered at least this much of it (per-room override in the planner)
 CLEAN_LOG_DAYS = 8          # how long each room's clean times are kept (the Rooms graph shows 4)
 
 
@@ -112,6 +113,7 @@ class TapoCoordinator(DataUpdateCoordinator):
         self._live_pixels: bytes | None = None
         self._record_sigs: dict[int, tuple] = {}           # record ts -> (area, minutes) as last folded
         self.rooms_last_cleaned: dict[str, dict] = {}      # "map_id:room_id" -> {last_cleaned, coverage, name}
+        self.rooms_last_run: dict[str, dict] = {}          # "map_id:room_id" -> newest run's {ts, coverage, passed, min, name}, passed or not
         self.rooms_clean_log: dict[str, list[int]] = {}    # "map_id:room_id" -> clean times, last CLEAN_LOG_DAYS
         self._freshness_store = Store(hass, 1, f"{DOMAIN}.{entry.entry_id}.rooms") if entry else None
         self._restore_store = Store(hass, 1, f"{DOMAIN}.{entry.entry_id}.pending_restore") if entry else None
@@ -402,6 +404,7 @@ class TapoCoordinator(DataUpdateCoordinator):
         try:
             data = await self._freshness_store.async_load() or {}
             self.rooms_last_cleaned = dict(data.get("rooms") or {})
+            self.rooms_last_run = dict(data.get("last_run") or {})
             self._processed_records = set(int(t) for t in data.get("processed") or [])
             if "log" in data:
                 self.rooms_clean_log = {k: [int(t) for t in v] for k, v in (data["log"] or {}).items()}
@@ -412,11 +415,23 @@ class TapoCoordinator(DataUpdateCoordinator):
         except Exception as exc:
             _LOGGER.debug("Room freshness store unreadable: %s", exc)
 
+    def room_min_coverage(self, key: str) -> int:
+        """Percent of a room a run must cover to count as cleaning it: the planner's per-room
+        setting, else ROOM_DONE_PCT."""
+        planner = getattr(self, "planner", None)
+        cfg = getattr(planner, "config", None)
+        return room_min_coverage(cfg, key) if isinstance(cfg, dict) and "rooms" in cfg else ROOM_DONE_PCT
+
     @staticmethod
     def _fold_coverage(record: dict, detail: dict, live_map: dict | None,
                        live_pixels: bytes | None, map_id: int | None,
-                       rooms: list[dict]) -> dict[str, dict]:
-        """Compute room freshness without mutating coordinator state in an executor."""
+                       rooms: list[dict], min_pct: dict[str, int] | None = None,
+                       last_run: dict[str, dict] | None = None) -> dict[str, dict]:
+        """Compute room freshness without mutating coordinator state in an executor.
+
+        Returns the rooms this run counts as cleaned (coverage >= that room's minimum, default
+        ROOM_DONE_PCT). When ``last_run`` is given it is filled with every room the run entered,
+        passed or not, as {ts, coverage, passed, min, name}."""
         if live_map is None or live_pixels is None or detail.get("map_id") != map_id:
             return {}
         names = {r["id"]: b64name(r.get("name", "")) for r in rooms}
@@ -426,10 +441,14 @@ class TapoCoordinator(DataUpdateCoordinator):
             if total == 0 or done == 0:
                 continue
             pct = round(100 * done / total)
-            if pct < ROOM_DONE_PCT:     # crossed or only partly done (aborted / failed run): not a clean
-                continue
             key = f"{map_id}:{rid}"
-            updates[key] = {"last_cleaned": ts, "coverage": pct, "name": names.get(rid, f"Room {rid}")}
+            need = (min_pct or {}).get(key, ROOM_DONE_PCT)
+            name = names.get(rid, f"Room {rid}")
+            passed = pct >= need    # below: crossed or only partly done (aborted / failed run): not a clean
+            if last_run is not None:
+                last_run[key] = {"ts": ts, "coverage": pct, "passed": passed, "min": need, "name": name}
+            if passed:
+                updates[key] = {"last_cleaned": ts, "coverage": pct, "name": name}
         return updates
 
     def rooms_for_clean(self, started: int | None) -> list[str]:
@@ -485,9 +504,16 @@ class TapoCoordinator(DataUpdateCoordinator):
                         and detail.get("map_id") == self.map_id:
                     folded = True
                     self._record_sigs[rts] = _record_sig(rec)
+                    thresholds = {f"{self.map_id}:{r['id']}": self.room_min_coverage(f"{self.map_id}:{r['id']}")
+                                  for r in self.rooms}
+                    seen: dict[str, dict] = {}
                     updates = await self.hass.async_add_executor_job(
                         self._fold_coverage, rec, detail, self._live_map, self._live_pixels,
-                        self.map_id, list(self.rooms))
+                        self.map_id, list(self.rooms), thresholds, seen)
+                    for key, value in seen.items():
+                        current = self.rooms_last_run.get(key)
+                        if current is None or value["ts"] >= int(current.get("ts") or 0):
+                            self.rooms_last_run[key] = value
                     for key, value in updates.items():
                         current = self.rooms_last_cleaned.get(key)
                         if current is None or value["last_cleaned"] >= int(current.get("last_cleaned") or 0):
@@ -527,7 +553,8 @@ class TapoCoordinator(DataUpdateCoordinator):
             cutoff = time.time() - CLEAN_LOG_DAYS * 86400
             for key, times in self.rooms_clean_log.items():
                 self.rooms_clean_log[key] = [t for t in times if t >= cutoff]
-            await self._freshness_store.async_save({"rooms": self.rooms_last_cleaned, "processed": keep,
+            await self._freshness_store.async_save({"rooms": self.rooms_last_cleaned, "last_run": self.rooms_last_run,
+                                                    "processed": keep,
                                                     "log": self.rooms_clean_log})
 
     # ---- clean map history ----------------------------------------------------------------
@@ -687,6 +714,11 @@ class TapoCoordinator(DataUpdateCoordinator):
         for key, v in self.rooms_last_cleaned.items():
             if key.startswith(f"{self.map_id}:"):
                 out[v.get("name") or key] = {"last_cleaned": v.get("last_cleaned"), "coverage": v.get("coverage")}
+        for key, v in self.rooms_last_run.items():
+            if key.startswith(f"{self.map_id}:"):
+                out.setdefault(v.get("name") or key, {"last_cleaned": None, "coverage": None}).update({
+                    "last_run": v.get("ts"), "last_run_coverage": v.get("coverage"),
+                    "last_run_passed": v.get("passed"), "min_coverage": self.room_min_coverage(key)})
         return out
 
     def consumables_percent(self) -> dict[str, int]:
