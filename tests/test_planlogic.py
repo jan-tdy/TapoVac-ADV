@@ -484,7 +484,7 @@ def test_room_min_coverage_setting():
     out = validate_changes({"rooms": {"1:2": {"min_coverage": "60"}}}, cfg)
     cfg = merged_config({**cfg, **out})
     assert room_min_coverage(cfg, "1:2") == 60 and room_min_coverage(cfg, "1:3") == 75
-    for bad in (0, 101, "abc"):
+    for bad in (0, 101, "abc", True, 75.9):
         with pytest.raises(PlannerError):
             validate_changes({"rooms": {"1:2": {"min_coverage": bad}}}, cfg)
     # empty resets to the default

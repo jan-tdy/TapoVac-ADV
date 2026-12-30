@@ -245,3 +245,12 @@ def test_fold_coverage_per_room_minimum_and_last_run(monkeypatch) -> None:
     assert sorted(seen) == ["7:1", "7:2"]
     assert seen["7:1"] == {"ts": 1000, "coverage": 60, "passed": True, "min": 50, "name": "R1"}
     assert seen["7:2"] == {"ts": 1000, "coverage": 60, "passed": False, "min": 75, "name": "R2"}
+
+
+def test_fold_coverage_uses_thresholds_it_is_given(monkeypatch) -> None:
+    # A refold passes the minimum the record was first judged by, so lowering the setting later
+    # does not turn an old failed run into a clean.
+    monkeypatch.setattr(coordinator_module, "room_coverage", lambda *_a: {1: (80, 100)})
+    rooms = [{"id": 1, "name": _b64name("R1")}]
+    assert TapoCoordinator._fold_coverage({"timestamp": 5}, {"map_id": 7}, {}, b"", 7, rooms, {"7:1": 90}) == {}
+    assert sorted(TapoCoordinator._fold_coverage({"timestamp": 5}, {"map_id": 7}, {}, b"", 7, rooms, {"7:1": 75})) == ["7:1"]

@@ -114,6 +114,7 @@ class TapoCoordinator(DataUpdateCoordinator):
         self._record_sigs: dict[int, tuple] = {}           # record ts -> (area, minutes) as last folded
         self.rooms_last_cleaned: dict[str, dict] = {}      # "map_id:room_id" -> {last_cleaned, coverage, name}
         self.rooms_last_run: dict[str, dict] = {}          # "map_id:room_id" -> newest run's {ts, coverage, passed, min, name}, passed or not
+        self._record_mins: dict[int, dict[str, int]] = {}  # record ts -> {room key: minimum it was judged by}, kept so a refold never re-judges it
         self.rooms_clean_log: dict[str, list[int]] = {}    # "map_id:room_id" -> clean times, last CLEAN_LOG_DAYS
         self._freshness_store = Store(hass, 1, f"{DOMAIN}.{entry.entry_id}.rooms") if entry else None
         self._restore_store = Store(hass, 1, f"{DOMAIN}.{entry.entry_id}.pending_restore") if entry else None
@@ -405,6 +406,8 @@ class TapoCoordinator(DataUpdateCoordinator):
             data = await self._freshness_store.async_load() or {}
             self.rooms_last_cleaned = dict(data.get("rooms") or {})
             self.rooms_last_run = dict(data.get("last_run") or {})
+            self._record_mins = {int(t): {str(k): int(v) for k, v in m.items()}
+                                 for t, m in (data.get("mins") or {}).items()}
             self._processed_records = set(int(t) for t in data.get("processed") or [])
             if "log" in data:
                 self.rooms_clean_log = {k: [int(t) for t in v] for k, v in (data["log"] or {}).items()}
@@ -467,6 +470,9 @@ class TapoCoordinator(DataUpdateCoordinator):
         """Render the newest clean record's map once it exists and the robot is not
         working, and fold every unseen record into the per-room freshness table
         (a few records per poll, so a long history is backfilled gently)."""
+        planner = getattr(self, "planner", None)
+        if planner is not None and not getattr(planner, "loaded", True):
+            return      # the per-room minimums are not loaded yet (first refresh): fold on a later poll
         await self._load_freshness()
         await self._prune_history()
         recs = (self.settings.get("records") or {}).get("record_list") or []
@@ -506,11 +512,13 @@ class TapoCoordinator(DataUpdateCoordinator):
                     self._record_sigs[rts] = _record_sig(rec)
                     thresholds = {f"{self.map_id}:{r['id']}": self.room_min_coverage(f"{self.map_id}:{r['id']}")
                                   for r in self.rooms}
+                    thresholds.update(self._record_mins.get(rts, {}))    # a refold keeps the original judgement
                     seen: dict[str, dict] = {}
                     updates = await self.hass.async_add_executor_job(
                         self._fold_coverage, rec, detail, self._live_map, self._live_pixels,
                         self.map_id, list(self.rooms), thresholds, seen)
                     for key, value in seen.items():
+                        self._record_mins.setdefault(rts, {}).setdefault(key, int(value["min"]))
                         current = self.rooms_last_run.get(key)
                         if current is None or value["ts"] >= int(current.get("ts") or 0):
                             self.rooms_last_run[key] = value
@@ -550,10 +558,13 @@ class TapoCoordinator(DataUpdateCoordinator):
         if changed and self._freshness_store is not None:
             keep = sorted(self._processed_records)[-200:]
             self._processed_records = set(keep)
+            self._record_mins = {t: m for t, m in self._record_mins.items() if t in self._processed_records
+                                 or t in self._record_sigs}
             cutoff = time.time() - CLEAN_LOG_DAYS * 86400
             for key, times in self.rooms_clean_log.items():
                 self.rooms_clean_log[key] = [t for t in times if t >= cutoff]
             await self._freshness_store.async_save({"rooms": self.rooms_last_cleaned, "last_run": self.rooms_last_run,
+                                                    "mins": {str(t): m for t, m in self._record_mins.items()},
                                                     "processed": keep,
                                                     "log": self.rooms_clean_log})
 
@@ -718,7 +729,7 @@ class TapoCoordinator(DataUpdateCoordinator):
             if key.startswith(f"{self.map_id}:"):
                 out.setdefault(v.get("name") or key, {"last_cleaned": None, "coverage": None}).update({
                     "last_run": v.get("ts"), "last_run_coverage": v.get("coverage"),
-                    "last_run_passed": v.get("passed"), "min_coverage": self.room_min_coverage(key)})
+                    "last_run_passed": v.get("passed"), "last_run_min": v.get("min"), "min_coverage": self.room_min_coverage(key)})
         return out
 
     def consumables_percent(self) -> dict[str, int]:

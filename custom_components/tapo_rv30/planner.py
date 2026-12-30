@@ -105,6 +105,7 @@ class TapoPlanner:
         self.preview_names: list[str] = []
         self.preview_window: str | None = None
         self.last_preview_ts: float | None = None
+        self.loaded = False     # the stored config (per-room minimum coverage included) has been read
         self.decision: Decision | None = None
         self.view: dict = {}
         self._listeners: list[Callable[[], None]] = []
@@ -144,6 +145,7 @@ class TapoPlanner:
         self.preview_names = list(data.get("preview_names") or [])
         self.preview_window = data.get("preview_window")
         self.last_preview_ts = data.get("last_preview_ts")
+        self.loaded = True
 
     def _save(self) -> None:
         self._store.async_delay_save(lambda: {
@@ -745,7 +747,7 @@ class TapoPlanner:
     def _last_run_view(self, key: str) -> dict | None:
         """The room's newest run coverage ({ts, coverage, passed}), passed or not."""
         lr = self.coordinator.rooms_last_run.get(key)
-        return {"ts": lr.get("ts"), "coverage": lr.get("coverage"), "passed": lr.get("passed")} if lr else None
+        return {"ts": lr.get("ts"), "coverage": lr.get("coverage"), "passed": lr.get("passed"), "min": lr.get("min")} if lr else None
 
     def _build_view(self, snap: Snapshot, d: Decision) -> dict:
         now_ts = snap.now.timestamp()

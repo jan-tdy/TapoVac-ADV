@@ -701,6 +701,9 @@ def validate_changes(changes: dict, current: dict) -> dict:
                             merged.pop(field_name, None)        # back to the default
                         else:
                             try:
+                                if isinstance(field_value, bool) or (isinstance(field_value, float)
+                                                                     and not field_value.is_integer()):
+                                    raise ValueError
                                 pct = int(field_value)
                             except (TypeError, ValueError):
                                 raise PlannerError("Minimum coverage is a whole number of percent") from None
