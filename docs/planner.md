@@ -120,7 +120,12 @@ rooms that fall due during it, with the time each one falls due (for example
 Today's window is left out once it has been skipped or has already run.
 
 A room counts as cleaned only when a run covered at least 75 % of it, measured
-from the robot's own path. A run that failed or was stopped partway therefore
+from the robot's own path. The 75 % is a default: each room has a **Needs**
+selector on the Rooms card to lower (or raise) it, which helps for rooms whose
+map includes areas the robot cannot reach, such as a shower or the space under a
+bed. The card also shows how much of the room the latest run covered, including
+runs that fell short and so did not reset its freshness. A changed minimum
+applies to runs recorded from then on. A run that failed or was stopped partway therefore
 resets just the rooms it finished: with 2 of 5 rooms done, those 2 are
 credited and the other 3 stay due.
 

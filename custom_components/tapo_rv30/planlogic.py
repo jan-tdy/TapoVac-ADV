@@ -27,6 +27,7 @@ DAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 TARGET_CHOICES = (0, 1, 2, 3, 4, 5, 7, 14)          # 0 = leave this room out
 RUN_CHOICES = ("once", "repeat")                     # once = one run per window (upstream)
 SUCTION_CHOICES = ("quiet", "standard", "turbo", "max", "ultra")   # a room's preferred suction (None = robot's own)
+DEFAULT_MIN_COVERAGE = 75                      # % of a room a run must cover to count as cleaning it (per-room override: min_coverage)
 WATER_CHOICES = ("off", "low", "medium", "high")     # a room's preferred mop water, used only while a mop is attached
 
 _TIME = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
@@ -41,7 +42,7 @@ DEFAULT_CONFIG: dict = {
     "preview": True,             # log what it would do, never start the robot
     "default_target_days": 2,
     "rooms": {},                 # "map_id:room_id" -> {target_days, add_sensors, remove_sensors, ignore_occupancy,
-                                 #                      preferred_time, suction, water}
+                                 #                      preferred_time, suction, water, min_coverage}
     "windows": {"weekdays": ["09:00", "17:00"], "weekends": ["10:00", "16:00"]},
     "require_away": True,
     "away_source": "persons",    # "persons" (upstream: the person entities below) or "entity" (one chosen entity)
@@ -116,6 +117,15 @@ def hhmm(value: str) -> int:
 
 def fmt_hhmm(minutes: int) -> str:
     return f"{minutes // 60 % 24:02d}:{minutes % 60:02d}"
+
+
+def room_min_coverage(cfg: dict, key: str) -> int:
+    """Percent of the room a run must cover to reset its freshness (default 75)."""
+    try:
+        pct = int((cfg["rooms"].get(key) or {}).get("min_coverage", DEFAULT_MIN_COVERAGE))
+    except (TypeError, ValueError):
+        return DEFAULT_MIN_COVERAGE
+    return pct if 1 <= pct <= 100 else DEFAULT_MIN_COVERAGE
 
 
 def room_target(cfg: dict, key: str) -> int:
@@ -686,6 +696,20 @@ def validate_changes(changes: dict, current: dict) -> dict:
                             merged[field_name] = str(field_value).lower()
                         else:
                             raise PlannerError(f"Water is one of {', '.join(WATER_CHOICES)}, or empty for the robot's own")
+                    elif field_name == "min_coverage":
+                        if field_value in (None, ""):
+                            merged.pop(field_name, None)        # back to the default
+                        else:
+                            try:
+                                if isinstance(field_value, bool) or (isinstance(field_value, float)
+                                                                     and not field_value.is_integer()):
+                                    raise ValueError
+                                pct = int(field_value)
+                            except (TypeError, ValueError):
+                                raise PlannerError("Minimum coverage is a whole number of percent") from None
+                            if not 1 <= pct <= 100:
+                                raise PlannerError("Minimum coverage is between 1 and 100 percent")
+                            merged[field_name] = pct
                     elif field_name == "preferred_tolerance_minutes":
                         merged[field_name] = max(0, min(360, int(field_value)))
                     else:

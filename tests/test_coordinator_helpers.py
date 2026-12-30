@@ -230,3 +230,27 @@ def test_fold_coverage_credits_only_fully_cleaned_rooms(monkeypatch) -> None:
     out = TapoCoordinator._fold_coverage({"timestamp": 1000}, {"map_id": 7}, {}, b"", 7, rooms)
     assert sorted(out) == ["7:1", "7:2"]
     assert out["7:1"]["last_cleaned"] == 1000 and out["7:1"]["coverage"] == 90
+
+
+def test_fold_coverage_per_room_minimum_and_last_run(monkeypatch) -> None:
+    # Room 1 needs only 50 % (e.g. a bathroom with an unreachable shower), room 2 keeps the 75 % default.
+    monkeypatch.setattr(coordinator_module, "room_coverage", lambda *_a: {
+        1: (60, 100), 2: (60, 100), 3: (0, 100)})
+    rooms = [{"id": i, "name": _b64name(f"R{i}")} for i in range(1, 4)]
+    seen: dict = {}
+    out = TapoCoordinator._fold_coverage({"timestamp": 1000}, {"map_id": 7}, {}, b"", 7, rooms,
+                                         {"7:1": 50}, seen)
+    assert sorted(out) == ["7:1"]
+    # every room the run entered is reported, passed or not; untouched rooms are not
+    assert sorted(seen) == ["7:1", "7:2"]
+    assert seen["7:1"] == {"ts": 1000, "coverage": 60, "passed": True, "min": 50, "name": "R1"}
+    assert seen["7:2"] == {"ts": 1000, "coverage": 60, "passed": False, "min": 75, "name": "R2"}
+
+
+def test_fold_coverage_uses_thresholds_it_is_given(monkeypatch) -> None:
+    # A refold passes the minimum the record was first judged by, so lowering the setting later
+    # does not turn an old failed run into a clean.
+    monkeypatch.setattr(coordinator_module, "room_coverage", lambda *_a: {1: (80, 100)})
+    rooms = [{"id": 1, "name": _b64name("R1")}]
+    assert TapoCoordinator._fold_coverage({"timestamp": 5}, {"map_id": 7}, {}, b"", 7, rooms, {"7:1": 90}) == {}
+    assert sorted(TapoCoordinator._fold_coverage({"timestamp": 5}, {"map_id": 7}, {}, b"", 7, rooms, {"7:1": 75})) == ["7:1"]

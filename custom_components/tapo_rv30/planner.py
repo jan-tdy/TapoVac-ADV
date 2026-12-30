@@ -68,6 +68,7 @@ from .planlogic import (
     next_window_start,
     room_score,
     room_status,
+    room_min_coverage,
     room_target,
     sensors_in_use,
     simulate_windows,
@@ -104,6 +105,7 @@ class TapoPlanner:
         self.preview_names: list[str] = []
         self.preview_window: str | None = None
         self.last_preview_ts: float | None = None
+        self.loaded = False     # the stored config (per-room minimum coverage included) has been read
         self.decision: Decision | None = None
         self.view: dict = {}
         self._listeners: list[Callable[[], None]] = []
@@ -143,6 +145,7 @@ class TapoPlanner:
         self.preview_names = list(data.get("preview_names") or [])
         self.preview_window = data.get("preview_window")
         self.last_preview_ts = data.get("last_preview_ts")
+        self.loaded = True
 
     def _save(self) -> None:
         self._store.async_delay_save(lambda: {
@@ -741,6 +744,11 @@ class TapoPlanner:
             **self.coordinator._event_base(),
             "kind": kind, "rooms": list(d.names) if d else extra.get("names", []), **extra})
 
+    def _last_run_view(self, key: str) -> dict | None:
+        """The room's newest run coverage ({ts, coverage, passed}), passed or not."""
+        lr = self.coordinator.rooms_last_run.get(key)
+        return {"ts": lr.get("ts"), "coverage": lr.get("coverage"), "passed": lr.get("passed"), "min": lr.get("min")} if lr else None
+
     def _build_view(self, snap: Snapshot, d: Decision) -> dict:
         now_ts = snap.now.timestamp()
         room_areas, by_area = self.room_areas(), self._sensors_by_area()
@@ -774,6 +782,8 @@ class TapoPlanner:
                 "preferred_time": rc.get("preferred_time"),
                 "suction": rc.get("suction"), "water": rc.get("water"),
                 "preferred_tolerance": int(rc.get("preferred_tolerance_minutes", DEFAULT_PREFERRED_TOLERANCE)),
+                "min_coverage": room_min_coverage(self.config, r.key),
+                "last_run": self._last_run_view(r.key),
             })
         status = d.status
         if self.config.get("preview") and self.preview_names and d.action == "clean":
