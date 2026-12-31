@@ -727,8 +727,10 @@ def run_verdict(run: dict, code: int | None, now: float, error: bool = False) ->
     """Whether a followed planner run is "finished", "stale" or still going (None).
 
     Docking (charging, emptying dust, washing the mop) also happens mid-run, and the robot
-    resumes afterwards, so only an at-rest status (standby / charge done / sleep) that holds
-    for RUN_END_GRACE seconds ends a run. Tracks that hold in run["rest_since"].
+    resumes afterwards, so only an at-rest status (standby / charge done / sleep / drying the
+    mop) that holds for RUN_END_GRACE seconds ends a run. Drying the mop (which can take hours)
+    only begins once all cleaning is done, so it closes the run instead of keeping the planner
+    busy until it finishes. Tracks that hold in run["rest_since"].
 
     A robot error (e.g. empty clean-water tank) ends the run for good: once the robot is back
     on its dock the run will not resume, so any docked status (charging, drying the mop, ...)
