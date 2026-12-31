@@ -132,7 +132,8 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         cancel_zone_restore_tasks(entry.entry_id)
         coordinator = hass.data[DOMAIN].pop(entry.entry_id, None)
         if coordinator is not None and hasattr(coordinator.client, "close"):
-            coordinator.client.close()
+            # close() can wait up to 15 s on the client lock: keep it off the event loop.
+            await hass.async_add_executor_job(coordinator.client.close)
         if not hass.data[DOMAIN]:
             async_unload_services(hass)
             from .frontend import async_remove_panel_if_present
